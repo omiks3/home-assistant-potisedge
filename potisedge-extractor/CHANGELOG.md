@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0
+
+Performance and robustness, after a review of the polling behaviour:
+
+- A rejected range is now **bisected** instead of being probed one address at a
+  time. A table that disappears used to cost one request per register; it now
+  costs two, with a budget so a whole missing table cannot eat the poll.
+- A **deadline** on the whole poll (8 s). If the inverter stops answering, the
+  dongle's live RS485 fetch can block for seconds - the poll now gives up rather
+  than sitting on the dongle.
+- **Exponential backoff** when reads fail, so a dongle that is refusing
+  connections is not hammered.
+- A **minimum poll interval of 5 s**, whatever the option says. Verified with 20
+  consecutive polls at 5 s: no refusals, no wedges, ~1.7 s per poll.
+- An entity is only marked unavailable after **two** missed polls, so a table
+  that briefly disappears does not make the entity flap.
+
 ## 0.1.5
 
 - Rename the AC-couple entities so they say what they are: `ac_coupler_power`,

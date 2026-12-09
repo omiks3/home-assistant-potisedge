@@ -50,6 +50,21 @@ function decodeValue(
   return value;
 }
 
+/** Hard limit on how long one poll may occupy the dongle. */
+const POLL_BUDGET_MS = 8000;
+
+/**
+ * Never poll faster than this, whatever the option says.
+ *
+ * The dongle refuses a new connection for about a second after the previous
+ * client disconnects, and it serves only one client at a time.  Hammering it
+ * more often than this does not give fresher data - the inverter itself only
+ * refreshes its measurements about once a second - but it does keep the dongle
+ * busy, and a dongle that is constantly busy stops talking to the cloud and
+ * destabilises its own WiFi link.
+ */
+const MIN_POLL_INTERVAL_S = 5;
+
 async function main(): Promise<void> {
   const config = loadConfig();
   console.log(`PotisEdge extractor ${VERSION}`);
@@ -72,19 +87,32 @@ async function main(): Promise<void> {
     for (const extra of field.extraAddresses ?? []) addresses.add(extra);
   }
 
+  // A register that cannot be read for a couple of polls in a row is reported as
+  // unavailable; a single missed poll keeps the last value so a table that
+  // briefly disappears does not make the entity flap.
+  const misses = new Map<string, number>();
   let failures = 0;
+  let backoff = 0;
+
   for (;;) {
     const started = Date.now();
     try {
-      const raw = await modbus.read([...addresses]);
+      const raw = await modbus.read([...addresses], Date.now() + POLL_BUDGET_MS);
       failures = 0;
+      backoff = 0;
       let published = 0;
       for (const field of FIELDS) {
         const value = decodeValue(field, raw);
-        // publish even when the value is missing, so a stale retained reading
-        // does not linger in Home Assistant
+        if (value === undefined) {
+          const count = (misses.get(field.name) ?? 0) + 1;
+          misses.set(field.name, count);
+          if (count < 2) continue;
+          publisher.publish(field, undefined);
+          continue;
+        }
+        misses.set(field.name, 0);
         publisher.publish(field, value);
-        if (value !== undefined) published++;
+        published++;
       }
       console.log(
         `read ${raw.size} registers, published ${published} values ` +
@@ -92,15 +120,20 @@ async function main(): Promise<void> {
       );
     } catch (error) {
       failures++;
+      // back off when the dongle is unhappy rather than hammering it - a
+      // connection refused straight after a disconnect usually means the dongle
+      // is still busy with the previous client
+      backoff = Math.min(backoff === 0 ? 5 : backoff * 2, 120);
       console.error(
-        `read failed (${failures} in a row): ${
+        `read failed (${failures} in a row, backing off ${backoff}s): ${
           error instanceof Error ? error.message : String(error)
         }`,
       );
     }
-    await new Promise((resolve) =>
-      setTimeout(resolve, Math.max(1, config.pollInterval * 1000)),
-    );
+    const wait =
+      Math.max(MIN_POLL_INTERVAL_S, config.pollInterval) * 1000 +
+      backoff * 1000;
+    await new Promise((resolve) => setTimeout(resolve, wait));
   }
 }
 

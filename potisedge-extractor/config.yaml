@@ -1,6 +1,6 @@
 name: 'PotisEdge Extractor'
 description: 'Extracts data from an iPotisEdge IPS inverter over local Modbus TCP and sends it to Home Assistant over MQTT.'
-version: '0.1.5'
+version: '0.2.0'
 stage: 'stable'
 slug: 'potisedge-extractor'
 url: 'https://github.com/omiks3/home-assistant-potisedge/tree/main/potisedge-extractor'

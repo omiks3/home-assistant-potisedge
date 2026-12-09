@@ -20,6 +20,13 @@ import net from 'node:net';
 
 export const FC_HOLDING = 3;
 
+/**
+ * How many requests may be spent splitting up a rejected range before we give
+ * up on the rest of it.  Without this, a whole table disappearing would cost one
+ * request per register.
+ */
+const BISECT_BUDGET = 8;
+
 export class ModbusException extends Error {
   constructor(
     readonly code: number,
@@ -175,8 +182,17 @@ export class ModbusClient {
    * afterwards.  The dongle refuses new connections for a second or two after a
    * client disconnects, so opening a connection per request would make a poll
    * take tens of seconds and hold the dongle (and the vendor app) hostage.
+   *
+   * `deadline` is an absolute time after which no further requests are made.  It
+   * matters because the dongle fetches uncached values live from the inverter over
+   * RS485, and if the inverter is slow to answer that request can block for
+   * seconds - during which the dongle is not talking to the cloud and its WiFi
+   * link is busy.  Bounding the poll keeps the dongle responsive.
    */
-  async read(addresses: number[]): Promise<Map<number, number>> {
+  async read(
+    addresses: number[],
+    deadline?: number,
+  ): Promise<Map<number, number>> {
     const result = new Map<number, number>();
     if (addresses.length === 0) return result;
 
@@ -186,6 +202,9 @@ export class ModbusClient {
         let offset = start;
         while (offset <= end) {
           const count = Math.min(this.maxCount, end - offset + 1);
+          if (deadline !== undefined && Date.now() > deadline) {
+            throw new ModbusTimeout('poll deadline exceeded');
+          }
           try {
             const values = await this.readRange(socket, offset, count);
             for (let i = 0; i < values.length; i++) {
@@ -196,17 +215,16 @@ export class ModbusClient {
             if (!(error instanceof ModbusException)) throw error;
             // The dongle rejects the WHOLE request if any address in it is
             // invalid, and the register map is dynamic - a table can appear or
-            // disappear between polls.  Retry this range one address at a time so
-            // a single dead register only costs us that register.
-            for (let a = offset; a < offset + count; a++) {
-              try {
-                const single = await this.readRange(socket, a, 1);
-                result.set(a, single[0]);
-              } catch {
-                // this address does not exist right now - skip it
-              }
-            }
-            offset += count;
+            // disappear between polls.  Bisect the range rather than probing
+            // every address in it: one bad register in a 20-register block would
+            // otherwise cost 20 requests instead of 2.
+            offset = await this.readRangeBisected(
+              socket,
+              offset,
+              count,
+              result,
+              BISECT_BUDGET,
+            );
           }
         }
       }
@@ -214,6 +232,45 @@ export class ModbusClient {
       socket.destroy();
     }
     return result;
+  }
+
+  /**
+   * Read a range that the dongle rejected, by bisecting it.
+   *
+   * A rejected range means at least one address in it is invalid.  Splitting in
+   * half finds the valid half in one request and the invalid one in another,
+   * instead of paying one request per address.
+   */
+  private async readRangeBisected(
+    socket: net.Socket,
+    start: number,
+    count: number,
+    result: Map<number, number>,
+    budget: number,
+  ): Promise<number> {
+    if (count === 1) return start + 1; // this single address is invalid
+    if (budget <= 0) {
+      // give up on the rest of this range rather than spending the whole poll
+      // finding out that a whole table has gone away
+      return start + count;
+    }
+    const half = Math.floor(count / 2);
+    for (const [from, length] of [
+      [start, half],
+      [start + half, count - half],
+    ]) {
+      try {
+        const values = await this.readRange(socket, from, length);
+        for (let i = 0; i < values.length; i++) {
+          result.set(from + i, values[i]);
+        }
+        budget--;
+      } catch (error) {
+        if (!(error instanceof ModbusException)) throw error;
+        await this.readRangeBisected(socket, from, length, result, budget - 1);
+      }
+    }
+    return start + count;
   }
 
   /** Read one contiguous range of registers over an open socket. */

@@ -96,33 +96,51 @@ the poll rate, raise the interval.
 
 ## The register map is dynamic
 
-The dongle assembles its Modbus map from the devices it finds on the RS485 bus.
-Tables come and go — a duplicate battery table at `0x1600` disappeared entirely when
-that device dropped off the bus. The add-on treats every register as optional: if
-one stops answering, that entity simply stops updating rather than the add-on
-failing.
+The dongle assembles its Modbus map from the devices it finds on the RS485 bus, and
+**tables come and go**. The `0x1600` table held duplicate copies of the battery
+fields plus the meter's own load register, and at times it shrank to a single
+register or vanished entirely. The meter's load register (`0x162F`) in particular is
+intermittently absent.
 
-The dongle also occasionally returns a corrupt block scaled up by roughly 15x. Every
-field has a plausible range and out-of-range values are discarded.
+Every register is therefore treated as optional:
 
-## Notes on the numbers
+* if one stops answering, that entity is published as **unavailable** rather than
+  leaving a stale retained number on screen, and
+* a single missed poll does not blank an entity - it takes two in a row, so a table
+  that briefly disappears does not make the entity flap.
 
-* The inverter is **AC coupled** in this installation - there is no DC PV input, so
-  all production is measured by the AC-couple meter.
-* **`grid_power` is export positive.** `house_load = ac_coupler_power - grid_power`
-  holds exactly. `grid_import_power` is the same quantity with the opposite sign,
-  which is the convention the vendor app uses on its Grid page (negative while
-  exporting).
-* **No grid CT is fitted**, so there is no measured grid flow to read - the vendor
-  app derives it from the AC-couple meter and the load, and so does this add-on.
-* `battery_power` is positive when the battery is discharging and negative when it
-  is charging.
-* **The meter's load register (`0x162F`) comes and goes.** The dongle assembles
-  its Modbus map from the devices it finds on the RS485 bus, and the meter table
-  intermittently disappears. When it does, `house_load`, `grid_power` and
-  `grid_import_power` are published as *unavailable* rather than left showing a
-  stale number. Everything else keeps working.
+## Poll interval, and being a good WiFi neighbour
 
+The dongle serves **one Modbus client at a time** and stops talking to the cloud
+while it is serving you, so every poll takes the PotisEdge vendor app offline for
+the length of the poll. This add-on is built to keep that window as small as
+possible:
+
+* **one TCP connection per poll**, reused for every register in that poll
+* **one request per block of registers** - a poll is 10 requests for 32 fields,
+  not 32 requests
+* a **failed range is bisected**, not probed address by address, so a table that
+  disappeared costs 2 requests rather than 20
+* an **8 second budget** on the whole poll - if the inverter stops answering, the
+  dongle's live RS485 fetch can block for seconds, and the poll gives up rather
+  than sitting on the dongle
+* **exponential backoff** when reads fail, so a busy dongle is not hammered
+* a **minimum interval of 5 seconds**, whatever the option says
+
+| `poll_interval` | Effect |
+|---|---|
+| 5 s | Fastest allowed. The inverter only refreshes its own measurements about once a second, so this gains little, and the vendor app will suffer. |
+| 15–30 s | A good balance. The default is 30 s. |
+| 60 s+ | Lightest on the dongle and the network. |
+
+**About the WiFi.** This add-on itself is not a bandwidth problem - 10 small
+Modbus requests and 31 small MQTT messages every 30 seconds is nothing. The risk is
+indirect: a dongle that is constantly being polled stops serving its cloud link, and
+a dongle that has wedged (which happened during development, and which is exactly
+what the backoff and the budget above exist to prevent) can sit in a TCP-retry
+storm that upsets other WiFi clients on the same access point. If your WiFi is
+unstable, raise `poll_interval`, and if the vendor app starts missing data, that is
+the first thing to change.
 ## Running outside Home Assistant
 
 ```bash
