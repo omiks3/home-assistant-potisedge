@@ -1,0 +1,57 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const {loadConfig} = require('../build/src/config.js');
+
+function withEnv(values, fn) {
+  const saved = {...process.env};
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith('POTISEDGE_') || key.startsWith('MQTT_') || key === 'POLL_INTERVAL') {
+      delete process.env[key];
+    }
+  }
+  Object.assign(process.env, values);
+  try {
+    return fn();
+  } finally {
+    for (const key of Object.keys(process.env)) {
+      if (!(key in saved)) delete process.env[key];
+    }
+    Object.assign(process.env, saved);
+  }
+}
+
+test('the port is not mistaken for the unit id', () => {
+  withEnv({POTISEDGE_PORT: '502'}, () => {
+    const config = loadConfig();
+    assert.strictEqual(config.port, 502);
+    // regression: the unit id used to be read from the port option, which made
+    // it 502 - an invalid byte for the Modbus MBAP header
+    assert.strictEqual(config.unitId, 1);
+  });
+});
+
+test('the unit id is read from its own option', () => {
+  withEnv({POTISEDGE_PORT: '502', POTISEDGE_UNIT: '1'}, () => {
+    const config = loadConfig();
+    assert.strictEqual(config.port, 502);
+    assert.strictEqual(config.unitId, 1);
+  });
+});
+
+test('the unit id stays a valid byte', () => {
+  withEnv({POTISEDGE_PORT: '502', POTISEDGE_UNIT: '247'}, () => {
+    const config = loadConfig();
+    assert.strictEqual(config.unitId, 247);
+    assert.ok(config.unitId >= 0 && config.unitId <= 255);
+  });
+});
+
+test('mqtt settings are read from the environment', () => {
+  withEnv({MQTT_URL: 'mqtt://broker:1883', MQTT_USER: 'u', MQTT_PASS: 'p', POLL_INTERVAL: '45'}, () => {
+    const config = loadConfig();
+    assert.strictEqual(config.mqttUrl, 'mqtt://broker:1883');
+    assert.strictEqual(config.mqttUser, 'u');
+    assert.strictEqual(config.mqttPass, 'p');
+    assert.strictEqual(config.pollInterval, 45);
+  });
+});

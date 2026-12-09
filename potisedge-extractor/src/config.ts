@@ -36,6 +36,7 @@ export interface Config {
 interface AddonOptions {
   potisedge_host?: string;
   potisedge_port?: string | number;
+  potisedge_unit?: string | number;
   mqtt_url?: string;
   mqtt_user?: string;
   mqtt_pass?: string;
@@ -88,7 +89,7 @@ export function loadConfig(): Config {
   return {
     host,
     port: asNumber(pick('potisedge_port', 'POTISEDGE_PORT'), 502),
-    unitId: asNumber(pick('potisedge_port', 'POTISEDGE_UNIT'), 1),
+    unitId: asNumber(pick('potisedge_unit', 'POTISEDGE_UNIT'), 1),
     mqttUrl:
       (pick('mqtt_url', 'MQTT_URL') as string | undefined) ??
       'mqtt://core-mosquitto:1883',

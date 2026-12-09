@@ -7,6 +7,11 @@ configuration:
   potisedge_port:
     name: Modbus TCP port
     description: Modbus TCP port of the dongle. Almost always 502.
+  potisedge_unit:
+    name: Modbus unit id
+    description: >-
+      Modbus unit id of the dongle. The dongle answers on any unit id, so this
+      only needs to be a valid byte. Leave it at 1.
   mqtt_url:
     name: MQTT broker URL
     description: >-
