@@ -67,6 +67,54 @@ function asNumber(value: unknown, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+export interface MqttTarget {
+  /** the URL to connect to, with credentials embedded if we have them */
+  url: string;
+  username?: string;
+  password?: string;
+}
+
+/**
+ * Work out the broker URL and credentials.
+ *
+ * Both forms are accepted, because Home Assistant add-on forms make it easy to
+ * paste credentials into the URL:
+ *
+ *   mqtt://user:password@broker:1883        (in the URL)
+ *   mqtt://broker:1883  +  user / password   (in their own fields)
+ *
+ * Credentials given in their own fields win over credentials in the URL, and if
+ * the credentials only live in the URL we do not override them.
+ */
+export function resolveMqtt(
+  url: string,
+  username?: string,
+  password?: string,
+): MqttTarget {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return { url, username, password };
+  }
+  const urlUser = parsed.username
+    ? decodeURIComponent(parsed.username)
+    : undefined;
+  const urlPass = parsed.password
+    ? decodeURIComponent(parsed.password)
+    : undefined;
+
+  const user = username || urlUser;
+  const pass = password || urlPass;
+
+  if (!urlUser && user) {
+    // put the credentials in the URL so there is one source of truth
+    parsed.username = encodeURIComponent(user);
+    if (pass) parsed.password = encodeURIComponent(pass);
+  }
+  return { url: parsed.toString(), username: user, password: pass };
+}
+
 /** Strip any credentials out of an MQTT URL so it can be logged safely. */
 export function redactUrl(url: string): string {
   return url.replace(/^([a-z+]+:\/\/)([^@/]+)@/i, '$1***@');
@@ -84,7 +132,11 @@ export function loadConfig(): Config {
     if (fromEnv !== undefined && fromEnv !== '') {
       return fromEnv as AddonOptions[T];
     }
-    return file[key];
+    const fromFile = file[key];
+    // an option left blank in the UI must fall back to the default, not become
+    // an empty string
+    if (fromFile === undefined || fromFile === '') return undefined;
+    return fromFile;
   };
 
   const host =
@@ -95,11 +147,19 @@ export function loadConfig(): Config {
     host,
     port: asNumber(pick('potisedge_port', 'POTISEDGE_PORT'), 502),
     unitId: asNumber(pick('potisedge_unit', 'POTISEDGE_UNIT'), 1),
-    mqttUrl:
-      (pick('mqtt_url', 'MQTT_URL') as string | undefined) ??
-      'mqtt://core-mosquitto:1883',
-    mqttUser: (pick('mqtt_user', 'MQTT_USER') as string | undefined) || undefined,
-    mqttPass: (pick('mqtt_pass', 'MQTT_PASS') as string | undefined) || undefined,
+    ...(() => {
+      const target = resolveMqtt(
+        (pick('mqtt_url', 'MQTT_URL') as string | undefined) ??
+          'mqtt://core-mosquitto:1883',
+        (pick('mqtt_user', 'MQTT_USER') as string | undefined) || undefined,
+        (pick('mqtt_pass', 'MQTT_PASS') as string | undefined) || undefined,
+      );
+      return {
+        mqttUrl: target.url,
+        mqttUser: target.username,
+        mqttPass: target.password,
+      };
+    })(),
     mqttPrefix:
       (pick('mqtt_prefix', 'MQTT_PREFIX') as string | undefined) ?? 'homeassistant',
     pollInterval: asNumber(pick('poll_interval', 'POLL_INTERVAL'), 30),

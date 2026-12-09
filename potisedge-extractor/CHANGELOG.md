@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+
+- The MQTT broker credentials can now be given either embedded in the broker URL
+  (`mqtt://username:password@host:1883`) or in their own `mqtt_user` /
+  `mqtt_pass` fields. Both forms are accepted and both are verified working.
+- An option left blank in the Home Assistant form now falls back to its default
+  instead of being treated as an empty value.
+
 ## 0.1.2
 
 - Fix the add-on repository name and maintainer, which were still pointing at

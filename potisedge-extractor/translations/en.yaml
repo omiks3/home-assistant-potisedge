@@ -16,7 +16,9 @@ configuration:
     name: MQTT broker URL
     description: >-
       URL of the MQTT broker, for example mqtt://core-mosquitto:1883 for the
-      Mosquitto add-on. Leave empty to use the Mosquitto add-on.
+      Mosquitto add-on. Leave empty to use the Mosquitto add-on. The credentials
+      can be included in the URL (mqtt://username:password@host:1883) or given
+      in their own fields below - both work.
   mqtt_user:
     name: MQTT username
     description: >-

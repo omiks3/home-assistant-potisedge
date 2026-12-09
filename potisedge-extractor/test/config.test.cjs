@@ -49,7 +49,8 @@ test('the unit id stays a valid byte', () => {
 test('mqtt settings are read from the environment', () => {
   withEnv({MQTT_URL: 'mqtt://broker:1883', MQTT_USER: 'u', MQTT_PASS: 'p', POLL_INTERVAL: '45'}, () => {
     const config = loadConfig();
-    assert.strictEqual(config.mqttUrl, 'mqtt://broker:1883');
+    // the credentials end up in the URL so there is one source of truth
+    assert.strictEqual(config.mqttUrl, 'mqtt://u:p@broker:1883');
     assert.strictEqual(config.mqttUser, 'u');
     assert.strictEqual(config.mqttPass, 'p');
     assert.strictEqual(config.pollInterval, 45);
@@ -63,4 +64,42 @@ test('credentials are redacted from a broker URL before it is logged', () => {
     'mqtt://***@broker:1883',
   );
   assert.strictEqual(redactUrl('mqtt://broker:1883'), 'mqtt://broker:1883');
+});
+
+test('credentials in the URL are used', () => {
+  const {resolveMqtt} = require('../build/src/config.js');
+  const target = resolveMqtt('mqtt://user:secret@broker:1883');
+  assert.strictEqual(target.username, 'user');
+  assert.strictEqual(target.password, 'secret');
+  assert.strictEqual(target.url, 'mqtt://user:secret@broker:1883');
+});
+
+test('credentials in their own fields are embedded in the URL', () => {
+  const {resolveMqtt} = require('../build/src/config.js');
+  const target = resolveMqtt('mqtt://broker:1883', 'user', 'secret');
+  assert.strictEqual(target.username, 'user');
+  assert.strictEqual(target.password, 'secret');
+  assert.strictEqual(target.url, 'mqtt://user:secret@broker:1883');
+});
+
+test('separate fields win over credentials in the URL', () => {
+  const {resolveMqtt} = require('../build/src/config.js');
+  const target = resolveMqtt('mqtt://urluser:urlpass@broker:1883', 'user', 'secret');
+  assert.strictEqual(target.username, 'user');
+  assert.strictEqual(target.password, 'secret');
+});
+
+test('a URL without credentials is left alone', () => {
+  const {resolveMqtt} = require('../build/src/config.js');
+  const target = resolveMqtt('mqtt://broker:1883');
+  assert.strictEqual(target.username, undefined);
+  assert.strictEqual(target.password, undefined);
+  assert.strictEqual(target.url, 'mqtt://broker:1883');
+});
+
+test('an empty option falls back to the default instead of becoming empty', () => {
+  withEnv({MQTT_URL: ''}, () => {
+    const config = loadConfig();
+    assert.strictEqual(config.mqttUrl, 'mqtt://core-mosquitto:1883');
+  });
 });

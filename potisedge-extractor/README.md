@@ -46,8 +46,17 @@ to the inverter's own communication dongle over Modbus TCP.
 | Option | Value |
 |---|---|
 | `potisedge_host` | IP address of the communication dongle, e.g. `192.168.20.15` |
-| `mqtt_url` | Leave empty to use the Mosquitto add-on, or e.g. `mqtt://core-mosquitto:1883` |
+| `mqtt_url` | The broker, e.g. `mqtt://192.168.20.19:1883`. Leave empty to use the Mosquitto add-on (`mqtt://core-mosquitto:1883`) |
 | `mqtt_user` / `mqtt_pass` | Only if your broker requires them |
+
+The broker credentials can be given **either way** - embedded in the URL
+
+```
+mqtt://username:password@192.168.20.19:1883
+```
+
+or in their own fields with a plain URL. Both work, and if both are given the
+separate fields win. Whichever you use, the password is redacted from the log.
 
 The MQTT integration in Home Assistant then picks the sensors up automatically
 through discovery.
@@ -94,6 +103,8 @@ field has a plausible range and out-of-range values are discarded.
 npm install
 POTISEDGE_HOST=192.168.20.15 MQTT_URL=mqtt://192.168.20.19:1883 npm start
 ```
+
+Credentials can be in the URL or in `MQTT_USER` / `MQTT_PASS`; both are accepted.
 
 ## Building from source
 
