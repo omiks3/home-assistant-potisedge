@@ -91,9 +91,15 @@ function request(
     mbap.writeUInt8(unitId, 6);
 
     let settled = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      socket.off('data', onData);
+      socket.off('error', onError);
+    };
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
+      cleanup();
       socket.destroy();
       reject(new ModbusTimeout());
     }, timeoutMs);
@@ -101,8 +107,7 @@ function request(
     const onData = (chunk: Buffer) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
-      socket.off('data', onData);
+      cleanup();
       const length = chunk.readUInt16BE(4);
       const body = chunk.subarray(7, 6 + length);
       resolve({
@@ -112,13 +117,15 @@ function request(
       });
     };
 
-    socket.on('data', onData);
-    socket.once('error', (error) => {
+    const onError = (error: Error) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      cleanup();
       reject(error);
-    });
+    };
+
+    socket.on('data', onData);
+    socket.on('error', onError);
     socket.write(Buffer.concat([mbap, pdu]));
   });
 }

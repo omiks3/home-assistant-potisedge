@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.5
+
+- Rename the AC-couple entities so they say what they are: `ac_coupler_power`,
+  `ac_coupler_current`, `ac_coupler_voltage`, `ac_coupler_frequency`, plus
+  `ac_coupler_daily_energy` and `ac_coupler_total_energy`.
+- `house_load` is now the meter's own load register (`0x162F`), which is the same
+  number the vendor app shows as "Load L1", instead of a derived grid + battery.
+- New `grid_power` (export positive) and `grid_import_power` (import positive,
+  the vendor app's convention), so `house_load = ac_coupler_power - grid_power`
+  holds exactly.
+- New `load_daily_energy`, `load_total_energy` and `grid_daily_feeder_energy`.
+- A register that cannot be read is now published as *unavailable* instead of
+  leaving a stale retained value on screen.
+- Fix a listener leak in the Modbus client that produced a MaxListeners warning.
+
 ## 0.1.4
 
 - Fix: the AC-couple meter current was read as unsigned with a plausible range

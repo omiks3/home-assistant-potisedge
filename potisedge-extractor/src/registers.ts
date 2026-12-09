@@ -32,16 +32,171 @@ export interface Field {
   plausible?: [number, number];
   /** optional second address; the value is the sum of both */
   address2?: number;
+  /** how to combine address and address2 */
+  op?: '+' | '-';
   /** extra address needed to work out this field */
   extraAddresses?: number[];
   description?: string;
 }
 
 /** Registers that must be read for any of the fields below. */
-export const EXTRA_ADDRESSES = [0x1500, 0x2000, 0x2006, 0x200A, 0x1005, 0x1350];
+export const EXTRA_ADDRESSES = [0x1300, 0x1500, 0x2000, 0x2006, 0x200A, 0x1005, 0x1350];
 
 export const FIELDS: Field[] = [
-  // --- grid (the AC-couple meter on the dongle's RS485 bus) --------------
+  // --- AC-couple meter (the app's "AC Couple" page) ---------------------
+  // The meter sits on the inverter's AC input, so its power is the
+  // production coming in from the AC-coupled PV inverter.
+  {
+    name: 'ac_coupler_power',
+    address: 0x1504,
+    kind: 's16',
+    scale: 0.1,
+    unit: 'W',
+    deviceClass: 'power',
+    stateClass: 'measurement',
+    plausible: [-15000, 15000],
+    description:
+      'AC-couple meter power - the production coming in from the AC-coupled PV inverter',
+  },
+  {
+    name: 'ac_coupler_current',
+    address: 0x1502,
+    kind: 's16',
+    scale: 0.01,
+    unit: 'A',
+    deviceClass: 'current',
+    stateClass: 'measurement',
+    // SIGNED: the meter current goes negative when the site is exporting
+    // (the app shows 'L1 = 237.50V / -4.69A / -1.11kW'), so an unsigned
+    // reading would be rejected and the entity would never appear
+    plausible: [-100, 100],
+    description: 'AC-couple meter current. Signed: negative while exporting',
+  },
+  {
+    name: 'ac_coupler_voltage',
+    address: 0x1500,
+    kind: 'u16',
+    scale: 0.1,
+    unit: 'V',
+    deviceClass: 'voltage',
+    stateClass: 'measurement',
+    plausible: [180, 280],
+    description: 'AC-couple meter voltage',
+  },
+  {
+    name: 'ac_coupler_frequency',
+    address: 0x150F,
+    kind: 'u16',
+    scale: 0.01,
+    unit: 'Hz',
+    deviceClass: 'frequency',
+    stateClass: 'measurement',
+    plausible: [45, 55],
+    description: 'AC-couple meter frequency',
+  },
+  {
+    name: 'ac_coupler_daily_energy',
+    address: 0x1511,
+    kind: 'u16',
+    scale: 1,
+    unit: 'kWh',
+    deviceClass: 'energy',
+    stateClass: 'total_increasing',
+    plausible: [0, 100000],
+    description: 'Energy through the AC-couple meter today',
+  },
+  {
+    name: 'ac_coupler_total_energy',
+    address: 0x1513,
+    kind: 'u16',
+    scale: 1,
+    unit: 'kWh',
+    deviceClass: 'energy',
+    stateClass: 'total_increasing',
+    plausible: [0, 1000000],
+    description: 'Total energy through the AC-couple meter',
+  },
+
+  // --- site power flow --------------------------------------------------
+  {
+    name: 'house_load',
+    address: 0x162F,
+    kind: 's16',
+    scale: 0.1,
+    unit: 'W',
+    deviceClass: 'power',
+    stateClass: 'measurement',
+    plausible: [-15000, 15000],
+    description:
+      'House load, measured by the meter\'s own load register (the app shows the ' +
+      'same number as "Load L1"). Equivalent to ac_coupler_power - grid_power.',
+  },
+  {
+    name: 'grid_power',
+    address: 0x1504,
+    address2: 0x162F,
+    op: '-',
+    kind: 's16',
+    scale: 0.1,
+    unit: 'W',
+    deviceClass: 'power',
+    stateClass: 'measurement',
+    plausible: [-15000, 15000],
+    description:
+      'Power flowing OUT to the grid. Derived as ac_coupler_power - house_load ' +
+      'because no grid CT is fitted, so the vendor app derives it the same way. ' +
+      'house_load = ac_coupler_power - grid_power',
+  },
+  {
+    name: 'grid_import_power',
+    address: 0x162F,
+    address2: 0x1504,
+    op: '-',
+    kind: 's16',
+    scale: 0.1,
+    unit: 'W',
+    deviceClass: 'power',
+    stateClass: 'measurement',
+    plausible: [-15000, 15000],
+    description:
+      'Power flowing IN from the grid - the opposite sign of grid_power. This is ' +
+      'the sign convention the vendor app uses on its Grid page (negative = exporting)',
+  },
+  {
+    name: 'load_daily_energy',
+    address: 0x1337,
+    kind: 'u16',
+    scale: 0.01,
+    unit: 'kWh',
+    deviceClass: 'energy',
+    stateClass: 'total_increasing',
+    plausible: [0, 100000],
+    description: 'Energy consumed by the house today',
+  },
+  {
+    name: 'load_total_energy',
+    address: 0x1311,
+    kind: 'u16',
+    scale: 0.01,
+    unit: 'kWh',
+    deviceClass: 'energy',
+    stateClass: 'total_increasing',
+    plausible: [0, 1000000],
+    description: 'Total energy consumed by the house',
+  },
+  {
+    name: 'grid_daily_feeder_energy',
+    address: 0x1335,
+    kind: 'u16',
+    scale: 0.01,
+    unit: 'kWh',
+    deviceClass: 'energy',
+    stateClass: 'total_increasing',
+    plausible: [0, 100000],
+    description: 'Energy through the grid feeder today',
+  },
+
+  // --- grid voltage / frequency ----------------------------------------
   {
     name: 'grid_voltage',
     address: 0x1350,
@@ -63,43 +218,6 @@ export const FIELDS: Field[] = [
     stateClass: 'measurement',
     plausible: [45, 55],
     description: 'Grid frequency',
-  },
-  {
-    name: 'grid_power',
-    address: 0x1504,
-    kind: 's16',
-    scale: 0.1,
-    unit: 'W',
-    deviceClass: 'power',
-    stateClass: 'measurement',
-    plausible: [-15000, 15000],
-    description:
-      'Grid power. Signed: positive is importing from the grid, negative is exporting to it',
-  },
-  {
-    name: 'grid_current',
-    address: 0x1502,
-    kind: 's16',
-    scale: 0.01,
-    unit: 'A',
-    deviceClass: 'current',
-    stateClass: 'measurement',
-    // SIGNED: the meter current goes negative when the site is exporting
-    // (the app shows 'L1 = 237.50V / -4.69A / -1.11kW'), so an unsigned
-    // reading would be rejected and the entity would never appear
-    plausible: [-100, 100],
-    description: 'AC-couple meter current. Signed: negative while exporting',
-  },
-  {
-    name: 'ac_couple_voltage',
-    address: 0x1500,
-    kind: 'u16',
-    scale: 0.1,
-    unit: 'V',
-    deviceClass: 'voltage',
-    stateClass: 'measurement',
-    plausible: [180, 280],
-    description: 'AC-couple meter voltage',
   },
 
   // --- battery ----------------------------------------------------------
@@ -311,20 +429,6 @@ export const FIELDS: Field[] = [
     description: 'DC link voltage',
   },
 
-  // --- derived ----------------------------------------------------------
-  {
-    name: 'house_load',
-    address: 0x1504,
-    address2: 0x200A,
-    kind: 's16',
-    scale: 0.1,
-    unit: 'W',
-    deviceClass: 'power',
-    stateClass: 'measurement',
-    plausible: [-15000, 15000],
-    description:
-      'Grid power plus battery power. This is the house load when there is no solar production',
-  },
   {
     name: 'daily_energy',
     address: 0x1337,

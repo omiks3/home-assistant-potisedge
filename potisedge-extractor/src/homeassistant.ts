@@ -51,13 +51,21 @@ export class HomeAssistantPublisher {
     return `${this.config.discoveryPrefix}/sensor/potisedge_${name}/config`;
   }
 
-  /** Publish one reading and, the first time, the discovery config. */
-  publish(field: Field, value: number): void {
+  /**
+   * Publish one reading and, the first time, the discovery config.
+   *
+   * A value of undefined means the register could not be read this cycle - the
+   * dongle's map is dynamic and some tables come and go.  We publish an empty
+   * payload so Home Assistant shows the entity as unavailable rather than
+   * leaving a stale retained number on screen.
+   */
+  publish(field: Field, value: number | undefined): void {
     if (!this.connected) return;
-    this.client.publish(this.stateTopic(field.name), value.toString(), {
-      retain: true,
-      qos: 0,
-    });
+    this.client.publish(
+      this.stateTopic(field.name),
+      value === undefined ? '' : value.toString(),
+      {retain: true, qos: 0},
+    );
     if (this.discovered.has(field.name)) return;
     this.discovered.add(field.name);
 

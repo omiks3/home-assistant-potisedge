@@ -38,8 +38,9 @@ function decodeValue(
   if (field.address2 !== undefined) {
     const second = raw.get(field.address2);
     if (second === undefined) return undefined;
-    value +=
+    const secondValue =
       field.kind === 's16' ? toSigned16(second) : second;
+    value += field.op === '-' ? -secondValue : secondValue;
   }
   value *= field.scale;
   if (field.plausible) {
@@ -80,9 +81,10 @@ async function main(): Promise<void> {
       let published = 0;
       for (const field of FIELDS) {
         const value = decodeValue(field, raw);
-        if (value === undefined) continue;
+        // publish even when the value is missing, so a stale retained reading
+        // does not linger in Home Assistant
         publisher.publish(field, value);
-        published++;
+        if (value !== undefined) published++;
       }
       console.log(
         `read ${raw.size} registers, published ${published} values ` +

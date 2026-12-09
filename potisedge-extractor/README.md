@@ -8,15 +8,31 @@ to the inverter's own communication dongle over Modbus TCP.
 
 ## What you get
 
+### Grid and site flow
+
 | Entity | Unit | Register | Notes |
 |---|---|---|---|
-| `sensor.potisedge_grid_power` | W | `0x1504` | **Signed**: positive = importing from the grid, negative = exporting to it |
+| `sensor.potisedge_ac_coupler_power` | W | `0x1504` | The AC-couple meter: production coming in from the AC-coupled PV inverter. Signed |
+| `sensor.potisedge_ac_coupler_current` | A | `0x1502` | **Signed** - negative while exporting |
+| `sensor.potisedge_ac_coupler_voltage` | V | `0x1500` | |
+| `sensor.potisedge_ac_coupler_frequency` | Hz | `0x150F` | |
+| `sensor.potisedge_ac_coupler_daily_energy` | kWh | `0x1511` | |
+| `sensor.potisedge_ac_coupler_total_energy` | kWh | `0x1513` | |
+| `sensor.potisedge_house_load` | W | `0x162F` | The meter's own load register - the same number the app shows as "Load L1" |
+| `sensor.potisedge_grid_power` | W | derived | **Export positive**: `ac_coupler_power − house_load`. So `house_load = ac_coupler_power − grid_power` |
+| `sensor.potisedge_grid_import_power` | W | derived | The opposite sign - import positive, which is the convention the vendor app's Grid page uses |
 | `sensor.potisedge_grid_voltage` | V | `0x1350` | |
 | `sensor.potisedge_grid_frequency` | Hz | `0x1005` | |
-| `sensor.potisedge_grid_current` | A | `0x1502` | AC-couple meter current |
-| `sensor.potisedge_ac_couple_voltage` | V | `0x1500` | AC-couple meter voltage |
-| `sensor.potisedge_battery_soc` | % | `0x2000` | State of charge |
-| `sensor.potisedge_battery_voltage` | V | `0x2006` | Pack voltage |
+| `sensor.potisedge_grid_daily_feeder_energy` | kWh | `0x1335` | |
+| `sensor.potisedge_load_daily_energy` | kWh | `0x1337` | |
+| `sensor.potisedge_load_total_energy` | kWh | `0x1311` | |
+
+### Battery
+
+| Entity | Unit | Register | Notes |
+|---|---|---|---|
+| `sensor.potisedge_battery_soc` | % | `0x2000` | |
+| `sensor.potisedge_battery_voltage` | V | `0x2006` | |
 | `sensor.potisedge_battery_power` | W | `0x200A` | **Signed**: positive = discharging, negative = charging |
 | `sensor.potisedge_battery_temperature` | °C | `0x201B` | |
 | `sensor.potisedge_battery_health` | % | `0x2016` | State of health |
@@ -30,11 +46,15 @@ to the inverter's own communication dongle over Modbus TCP.
 | `sensor.potisedge_battery_charge_limit_current` | A | `0x2033` | |
 | `sensor.potisedge_battery_discharge_limit_current` | A | `0x2036` | |
 | `sensor.potisedge_battery_cell_voltage_1` / `_2` | V | `0x2017` / `0x2019` | Cell/module voltages |
-| `sensor.potisedge_bms_status` | – | `0x2002` | BMS status word |
-| `sensor.potisedge_inverter_temperature` | °C | `0x101C` | |
-| `sensor.potisedge_dc_bus_voltage` | V | `0x1050` | |
-| `sensor.potisedge_house_load` | W | computed | Grid power + battery power. Equals the true house load when there is no solar production |
-| `sensor.potisedge_daily_energy` | kWh | `0x1337` | |
+| `sensor.potisedge_bms_status` | – | `0x2002` | |
+
+### Inverter
+
+| Entity | Unit | Register |
+|---|---|---|
+| `sensor.potisedge_inverter_temperature` | °C | `0x101C` |
+| `sensor.potisedge_dc_bus_voltage` | V | `0x1050` |
+| `sensor.potisedge_daily_energy` | kWh | `0x1337` |
 
 ## Installation
 
@@ -87,15 +107,21 @@ field has a plausible range and out-of-range values are discarded.
 
 ## Notes on the numbers
 
-* The inverter is **AC coupled** in this installation — there is no DC PV input,
-  so all solar production is measured by the meter, not the inverter.
-* `grid_power` is the power at the grid connection. With solar on the roof and the
-  battery charging, this goes negative while the system exports.
+* The inverter is **AC coupled** in this installation - there is no DC PV input, so
+  all production is measured by the AC-couple meter.
+* **`grid_power` is export positive.** `house_load = ac_coupler_power - grid_power`
+  holds exactly. `grid_import_power` is the same quantity with the opposite sign,
+  which is the convention the vendor app uses on its Grid page (negative while
+  exporting).
+* **No grid CT is fitted**, so there is no measured grid flow to read - the vendor
+  app derives it from the AC-couple meter and the load, and so does this add-on.
 * `battery_power` is positive when the battery is discharging and negative when it
-  is charging, matching the vendor app's convention.
-* `house_load` is `grid_power + battery_power`. When solar is producing it is
-  actually *load minus production*, so it reads negative or small during the day.
-  Use `grid_power` and `battery_power` for the individual flows.
+  is charging.
+* **The meter's load register (`0x162F`) comes and goes.** The dongle assembles
+  its Modbus map from the devices it finds on the RS485 bus, and the meter table
+  intermittently disappears. When it does, `house_load`, `grid_power` and
+  `grid_import_power` are published as *unavailable* rather than left showing a
+  stale number. Everything else keeps working.
 
 ## Running outside Home Assistant
 
