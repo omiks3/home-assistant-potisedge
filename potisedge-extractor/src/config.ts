@@ -67,6 +67,11 @@ function asNumber(value: unknown, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+/** Strip any credentials out of an MQTT URL so it can be logged safely. */
+export function redactUrl(url: string): string {
+  return url.replace(/^([a-z+]+:\/\/)([^@/]+)@/i, '$1***@');
+}
+
 export function loadConfig(): Config {
   const file = readOptionsFile();
   const env = process.env;

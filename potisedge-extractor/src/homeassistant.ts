@@ -6,7 +6,7 @@
  */
 import mqtt, {MqttClient} from 'mqtt';
 import type {Field} from './registers';
-import type {Config} from './config';
+import {redactUrl, type Config} from './config';
 
 const DEVICE_IDENTIFIER = 'ipotisedge_ips6k_l120_s';
 
@@ -30,7 +30,9 @@ export class HomeAssistantPublisher {
         'online',
         {retain: true},
       );
-      console.log(`connected to MQTT broker at ${this.config.mqttUrl}`);
+      console.log(
+        `connected to MQTT broker at ${redactUrl(this.config.mqttUrl)}`,
+      );
     });
     this.client.on('close', () => {
       this.connected = false;

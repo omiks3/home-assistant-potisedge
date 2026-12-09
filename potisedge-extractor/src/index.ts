@@ -8,7 +8,7 @@
  */
 import {ModbusClient, toSigned16} from './modbus';
 import {FIELDS, EXTRA_ADDRESSES, type Field} from './registers';
-import {loadConfig} from './config';
+import {loadConfig, redactUrl} from './config';
 import {HomeAssistantPublisher} from './homeassistant';
 import {VERSION} from './version';
 
@@ -53,7 +53,7 @@ async function main(): Promise<void> {
   const config = loadConfig();
   console.log(`PotisEdge extractor ${VERSION}`);
   console.log(
-    `dongle ${config.host}:${config.port}, mqtt ${config.mqttUrl}, ` +
+    `dongle ${config.host}:${config.port}, mqtt ${redactUrl(config.mqttUrl)}, ` +
       `poll every ${config.pollInterval}s`,
   );
 

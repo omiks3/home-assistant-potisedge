@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2
+
+- Fix the add-on repository name and maintainer, which were still pointing at
+  the winet-extractor author's repository.
+- Redact any MQTT credentials from the broker URL before it is written to the
+  log.
+- Credit Nick Stallman's winet-extractor add-on and SG-Docs in the README - the
+  add-on structure and the whole local-Modbus-instead-of-cloud approach follow
+  his work.
+
 ## 0.1.1
 
 - Fix: the Modbus unit id was read from the `potisedge_port` option, so it came

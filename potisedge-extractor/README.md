@@ -104,6 +104,35 @@ npm run compile
 npm test
 ```
 
+## Credits
+
+This add-on is modelled closely on
+[**WiNet Extractor**](https://github.com/NickStallman/home-assistant-repo/tree/main/winet-extractor)
+by **Nick Stallman** — the add-on layout (`config.yaml` options and schema,
+`Dockerfile` multi-arch build, `run.sh` with `with-contenv`, TypeScript sources
+compiled to `build/src`, `translations/en.yaml`), the MQTT-with-discovery
+approach, and the read-only-by-design philosophy all come from that project.
+
+Nick's
+[SG-Docs](https://github.com/NickStallman/SG-Docs) is also the reference that
+showed this whole approach is possible: reading a Chinese inverter's own
+communication dongle over local Modbus TCP and publishing it to Home Assistant
+directly, rather than going through the vendor's cloud. His WiNet/Sungrow work is
+what made it obvious that the same thing should be possible for a PotisEdge
+dongle.
+
+The **register map for the iPotisEdge IPS inverter itself was reverse engineered
+from scratch** for this add-on, by reading the dongle's Modbus registers and
+matching them against the values the PotisEdge app displayed on the same device.
+The method is written up in detail in
+`~/Potisedge_docs/NOTES.md`.
+
+Thanks also to Nick for the `winet-extractor` sibling add-ons and for maintaining
+the pattern that made a second one straightforward to write.
+
 ## Licence
 
 MIT
+
+The register map reverse engineering for the iPotisEdge IPS inverter is original work
+for this add-on; see the Credits section above for the parts that are not.

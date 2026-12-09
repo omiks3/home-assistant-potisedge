@@ -55,3 +55,12 @@ test('mqtt settings are read from the environment', () => {
     assert.strictEqual(config.pollInterval, 45);
   });
 });
+
+test('credentials are redacted from a broker URL before it is logged', () => {
+  const {redactUrl} = require('../build/src/config.js');
+  assert.strictEqual(
+    redactUrl('mqtt://user:secret@broker:1883'),
+    'mqtt://***@broker:1883',
+  );
+  assert.strictEqual(redactUrl('mqtt://broker:1883'), 'mqtt://broker:1883');
+});
