@@ -79,13 +79,16 @@ export const FIELDS: Field[] = [
   {
     name: 'grid_current',
     address: 0x1502,
-    kind: 'u16',
+    kind: 's16',
     scale: 0.01,
     unit: 'A',
     deviceClass: 'current',
     stateClass: 'measurement',
-    plausible: [0, 100],
-    description: 'AC-couple meter current',
+    // SIGNED: the meter current goes negative when the site is exporting
+    // (the app shows 'L1 = 237.50V / -4.69A / -1.11kW'), so an unsigned
+    // reading would be rejected and the entity would never appear
+    plausible: [-100, 100],
+    description: 'AC-couple meter current. Signed: negative while exporting',
   },
   {
     name: 'ac_couple_voltage',

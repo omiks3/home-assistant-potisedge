@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+
+- Fix: the AC-couple meter current was read as unsigned with a plausible range
+  of 0..100, so it was rejected (and never published) whenever the site was
+  exporting and the current went negative. It is now read as a signed value.
+
 ## 0.1.3
 
 - The MQTT broker credentials can now be given either embedded in the broker URL
