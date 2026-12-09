@@ -38,8 +38,10 @@ to the inverter's own communication dongle over Modbus TCP.
 
 ## Installation
 
-Add this repository to Home Assistant (**Settings → Add-ons → Add-on store →
-⋮ → Repositories**), install **PotisEdge Extractor**, then set:
+1. In Home Assistant go to **Settings → Add-ons → Add-on store → ⋮ → Repositories**
+2. Add `https://github.com/omiks3/home-assistant-potisedge`
+3. Install **PotisEdge Extractor** from the store
+4. Set the options below and start it
 
 | Option | Value |
 |---|---|
@@ -91,6 +93,15 @@ field has a plausible range and out-of-range values are discarded.
 ```bash
 npm install
 POTISEDGE_HOST=192.168.20.15 MQTT_URL=mqtt://192.168.20.19:1883 npm start
+```
+
+## Building from source
+
+```bash
+cd potisedge-extractor
+npm install
+npm run compile
+npm test
 ```
 
 ## Licence
