@@ -41,6 +41,22 @@ export interface Field {
   description?: string;
 }
 
+/**
+ * The house load, measured by the smart meter.
+ *
+ * It is available twice and both copies are the same number - read back to
+ * back they agree to within 0.1 W:
+ *
+ *  * `0x130B`, in the stable 0x1300 block, which never disappears.  This is the
+ *    one that is used.
+ *  * `0x162F`, in the 0x1600 meter table.  It is read as a fallback, but it can
+ *    only be reached through a request that starts at the table's base address
+ *    - asking for 0x162F on its own gets "illegal data address".
+ */
+export const HOUSE_LOAD_ADDRESS = 0x130b;
+export const HOUSE_LOAD_BACKUP_ADDRESS = 0x162f;
+export const HOUSE_LOAD_BACKUP_TABLE_BASE = 0x1600;
+
 /** Registers that must be read for any of the fields below. */
 export const EXTRA_ADDRESSES = [0x1300, 0x1500, 0x2000, 0x2006, 0x200A, 0x1005, 0x1350];
 
@@ -103,9 +119,9 @@ export const FIELDS: Field[] = [
     scale: 1,
     unit: 'kWh',
     deviceClass: 'energy',
-    stateClass: 'total_increasing',
+    stateClass: 'total',
     plausible: [0, 100000],
-    description: 'Energy through the AC-couple meter today',
+    description: 'Energy through the AC-couple meter today. Resets at midnight.',
   },
   {
     name: 'ac_coupler_total_energy',
@@ -122,7 +138,7 @@ export const FIELDS: Field[] = [
   // --- site power flow --------------------------------------------------
   {
     name: 'house_load',
-    address: 0x162F,
+    address: HOUSE_LOAD_ADDRESS,
     kind: 's16',
     scale: 0.1,
     unit: 'W',
@@ -131,15 +147,16 @@ export const FIELDS: Field[] = [
     plausible: [-15000, 15000],
     description:
       'House load, measured by the meter\'s own load register (the app shows the ' +
-      'same number as "Load L1"). Equivalent to ac_coupler_power - grid_power.',
+      'same number as "Load L1"). Read from the stable block at 0x130B, with the ' +
+      'meter table\'s copy at 0x162F as a fallback.',
   },
   {
     name: 'grid_power',
     address: 0x1504,
     terms: [
-      {address: 0x1504, sign: 1},   // production coming in through the AC coupler
-      {address: 0x200A, sign: 1},   // battery discharging into the bus
-      {address: 0x162F, sign: -1},  // what the house is using
+      {address: 0x1504, sign: 1},         // production coming in through the AC coupler
+      {address: 0x200a, sign: 1},         // battery discharging into the bus
+      {address: HOUSE_LOAD_ADDRESS, sign: -1}, // what the house is using
     ],
     kind: 's16',
     scale: 0.1,
@@ -155,11 +172,11 @@ export const FIELDS: Field[] = [
   },
   {
     name: 'grid_import_power',
-    address: 0x162F,
+    address: 0x162f,
     terms: [
-      {address: 0x162F, sign: 1},   // what the house is using
-      {address: 0x1504, sign: -1},  // production coming in
-      {address: 0x200A, sign: -1},  // battery charging takes some of it
+      {address: HOUSE_LOAD_ADDRESS, sign: 1},  // what the house is using
+      {address: 0x1504, sign: -1},            // production coming in
+      {address: 0x200a, sign: -1},            // battery charging takes some of it
     ],
     kind: 's16',
     scale: 0.1,
@@ -178,9 +195,9 @@ export const FIELDS: Field[] = [
     scale: 0.01,
     unit: 'kWh',
     deviceClass: 'energy',
-    stateClass: 'total_increasing',
+    stateClass: 'total',
     plausible: [0, 100000],
-    description: 'Energy consumed by the house today',
+    description: 'Energy consumed by the house today. Resets at midnight.',
   },
   {
     name: 'load_total_energy',
@@ -200,12 +217,11 @@ export const FIELDS: Field[] = [
     scale: 0.01,
     unit: 'kWh',
     deviceClass: 'energy',
-    stateClass: 'total_increasing',
+    stateClass: 'total',
     plausible: [0, 100000],
     description:
-      'Energy through the grid feeder today. Resets at midnight. The energy balance ' +
-      'checks out: production (ac_coupler_daily_energy) = house consumption ' +
-      '(load_daily_energy) + grid feeder',
+      'Energy fed OUT to the grid today. Resets at midnight. The vendor app ' +
+      'shows the same number as "Daily feeder Energy".',
   },
   {
     name: 'grid_total_feeder_energy',
@@ -216,7 +232,35 @@ export const FIELDS: Field[] = [
     deviceClass: 'energy',
     stateClass: 'total_increasing',
     plausible: [0, 1000000],
-    description: 'Total energy through the grid feeder since installation',
+    description:
+      'Total energy fed OUT to the grid since installation. The vendor app shows ' +
+      'the same number as "Total feeder Energy".',
+  },
+  {
+    name: 'grid_daily_import_energy',
+    address: 0x1369,
+    kind: 'u16',
+    scale: 0.01,
+    unit: 'kWh',
+    deviceClass: 'energy',
+    stateClass: 'total',
+    plausible: [0, 100000],
+    description:
+      'Energy taken IN from the grid today. Resets at midnight. The vendor app ' +
+      'shows the same number as "Daily grid consumption".',
+  },
+  {
+    name: 'grid_total_import_energy',
+    address: 0x1307,
+    kind: 'u16',
+    scale: 0.01,
+    unit: 'kWh',
+    deviceClass: 'energy',
+    stateClass: 'total_increasing',
+    plausible: [0, 1000000],
+    description:
+      'Total energy taken IN from the grid since installation. The vendor app ' +
+      'shows the same number as "Total grid consumption".',
   },
 
   // --- grid voltage / frequency ----------------------------------------
@@ -316,7 +360,7 @@ export const FIELDS: Field[] = [
     scale: 0.01,
     unit: 'kWh',
     deviceClass: 'energy',
-    stateClass: 'total_increasing',
+    stateClass: 'total',
     plausible: [0, 200],
     description: 'Energy charged today',
   },
@@ -338,7 +382,7 @@ export const FIELDS: Field[] = [
     scale: 0.01,
     unit: 'kWh',
     deviceClass: 'energy',
-    stateClass: 'total_increasing',
+    stateClass: 'total',
     plausible: [0, 200],
     description: 'Energy discharged today',
   },
@@ -450,17 +494,5 @@ export const FIELDS: Field[] = [
     stateClass: 'measurement',
     plausible: [300, 450],
     description: 'DC link voltage',
-  },
-
-  {
-    name: 'daily_energy',
-    address: 0x1337,
-    kind: 'u16',
-    scale: 0.01,
-    unit: 'kWh',
-    deviceClass: 'energy',
-    stateClass: 'total_increasing',
-    plausible: [0, 500],
-    description: 'Daily energy counter',
   },
 ];

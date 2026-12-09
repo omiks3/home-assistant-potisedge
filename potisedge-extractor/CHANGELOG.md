@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.3
+
+- **The house load actually reads now.** The meter table can only be read from
+  its base address: a request for `0x162F` on its own is answered with "illegal
+  data address", so the register was never read and the house load, the grid
+  power and the grid import power never appeared. Tables are now read through
+  their base address.
+- **The house load comes from a stable register.** The same number is available
+  at `0x130B`, in the 0x1300 block, which never disappears - read back to back
+  the two copies agree to within 0.1 W. That is now the primary source, with
+  the meter table's copy as a fallback.
+- **The grid connection now has all four energy counters.** The vendor app's
+  Grid page shows "Daily feeder Energy", "Total feeder Energy", "Daily grid
+  consumption" and "Total grid consumption"; they are `0x1335`, `0x1309`,
+  `0x1369` and `0x1307` respectively.
+- The counters that reset at midnight are now published with state class
+  `total` instead of `total_increasing`, so Home Assistant does not see a huge
+  negative jump when they reset.
+
 ## 0.2.2
 
 - **Fix the energy balance.** The grid power was derived as

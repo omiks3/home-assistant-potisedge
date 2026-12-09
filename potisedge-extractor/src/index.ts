@@ -7,7 +7,14 @@
  * registers it needs and disconnects again.
  */
 import {ModbusClient, toSigned16} from './modbus';
-import {FIELDS, EXTRA_ADDRESSES, type Field} from './registers';
+import {
+  FIELDS,
+  EXTRA_ADDRESSES,
+  HOUSE_LOAD_ADDRESS,
+  HOUSE_LOAD_BACKUP_ADDRESS,
+  HOUSE_LOAD_BACKUP_TABLE_BASE,
+  type Field,
+} from './registers';
 import {loadConfig, redactUrl} from './config';
 import {HomeAssistantPublisher} from './homeassistant';
 import {VERSION} from './version';
@@ -91,6 +98,16 @@ async function main(): Promise<void> {
     for (const extra of field.extraAddresses ?? []) addresses.add(extra);
   }
 
+  // The meter table carries a second copy of the house load, but the dongle
+  // only answers a request that starts at the table's base address, so it is
+  // read as one block and used as a fallback.
+  const tables = [
+    {
+      base: HOUSE_LOAD_BACKUP_TABLE_BASE,
+      addresses: [HOUSE_LOAD_BACKUP_ADDRESS],
+    },
+  ];
+
   // A register that cannot be read for a couple of polls in a row is reported as
   // unavailable; a single missed poll keeps the last value so a table that
   // briefly disappears does not make the entity flap.
@@ -101,7 +118,19 @@ async function main(): Promise<void> {
   for (;;) {
     const started = Date.now();
     try {
-      const raw = await modbus.read([...addresses], Date.now() + POLL_BUDGET_MS);
+      const raw = await modbus.read(
+        [...addresses],
+        Date.now() + POLL_BUDGET_MS,
+        tables,
+      );
+      // The two copies of the house load are the same number.  Prefer the one
+      // in the stable block and fall back to the meter table's copy.
+      if (
+        !raw.has(HOUSE_LOAD_ADDRESS) &&
+        raw.has(HOUSE_LOAD_BACKUP_ADDRESS)
+      ) {
+        raw.set(HOUSE_LOAD_ADDRESS, raw.get(HOUSE_LOAD_BACKUP_ADDRESS)!);
+      }
       failures = 0;
       backoff = 0;
       let published = 0;

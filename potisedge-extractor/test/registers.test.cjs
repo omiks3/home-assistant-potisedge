@@ -22,18 +22,18 @@ test('the grid and battery power registers are signed', () => {
 });
 
 test('the grid power terms implement the energy balance', () => {
-  const {FIELDS} = require('../build/src/registers.js');
+  const {FIELDS, HOUSE_LOAD_ADDRESS} = require('../build/src/registers.js');
   const grid = FIELDS.find((f) => f.name === 'grid_power');
   const importPower = FIELDS.find((f) => f.name === 'grid_import_power');
   // house_load = ac_coupler_power + battery_power - grid_power
   assert.deepStrictEqual(grid.terms, [
     {address: 0x1504, sign: 1},
-    {address: 0x200A, sign: 1},
-    {address: 0x162F, sign: -1},
+    {address: 0x200a, sign: 1},
+    {address: HOUSE_LOAD_ADDRESS, sign: -1},
   ]);
   assert.deepStrictEqual(importPower.terms, [
-    {address: 0x162F, sign: 1},
+    {address: HOUSE_LOAD_ADDRESS, sign: 1},
     {address: 0x1504, sign: -1},
-    {address: 0x200A, sign: -1},
+    {address: 0x200a, sign: -1},
   ]);
 });

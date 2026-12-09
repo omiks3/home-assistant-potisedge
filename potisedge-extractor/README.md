@@ -18,15 +18,17 @@ to the inverter's own communication dongle over Modbus TCP.
 | `sensor.potisedge_ac_coupler_frequency` | Hz | `0x150F` | |
 | `sensor.potisedge_ac_coupler_daily_energy` | kWh | `0x1511` | |
 | `sensor.potisedge_ac_coupler_total_energy` | kWh | `0x1513` | |
-| `sensor.potisedge_house_load` | W | `0x162F` | The meter's own load register - the same number the app shows as "Load L1" |
-| `sensor.potisedge_grid_power` | W | derived | **Export positive**: `ac_coupler_power − house_load`. So `house_load = ac_coupler_power − grid_power` |
+| `sensor.potisedge_house_load` | W | `0x130B` | The meter's own load register - the same number the app shows as "Load L1". The meter table holds the same value at `0x162F`, which is used as a fallback |
+| `sensor.potisedge_grid_power` | W | derived | **Export positive**: `ac_coupler_power + battery_power − house_load`. So `house_load = ac_coupler_power + battery_power − grid_power` |
 | `sensor.potisedge_grid_import_power` | W | derived | The opposite sign - import positive, which is the convention the vendor app's Grid page uses |
 | `sensor.potisedge_grid_voltage` | V | `0x1350` | |
 | `sensor.potisedge_grid_frequency` | Hz | `0x1005` | |
-| `sensor.potisedge_grid_daily_feeder_energy` | kWh | `0x1335` | Resets at midnight |
-| `sensor.potisedge_grid_total_feeder_energy` | kWh | `0x1309` | |
-| `sensor.potisedge_load_daily_energy` | kWh | `0x1337` | |
-| `sensor.potisedge_load_total_energy` | kWh | `0x1311` | |
+| `sensor.potisedge_grid_daily_feeder_energy` | kWh | `0x1335` | Energy fed OUT to the grid today. Resets at midnight |
+| `sensor.potisedge_grid_total_feeder_energy` | kWh | `0x1309` | Total energy fed OUT to the grid |
+| `sensor.potisedge_grid_daily_import_energy` | kWh | `0x1369` | Energy taken IN from the grid today. Resets at midnight |
+| `sensor.potisedge_grid_total_import_energy` | kWh | `0x1307` | Total energy taken IN from the grid |
+| `sensor.potisedge_load_daily_energy` | kWh | `0x1337` | Energy consumed by the house today. Resets at midnight |
+| `sensor.potisedge_load_total_energy` | kWh | `0x1311` | Total energy consumed by the house |
 
 ### Battery
 
@@ -55,7 +57,6 @@ to the inverter's own communication dongle over Modbus TCP.
 |---|---|---|
 | `sensor.potisedge_inverter_temperature` | °C | `0x101C` |
 | `sensor.potisedge_dc_bus_voltage` | V | `0x1050` |
-| `sensor.potisedge_daily_energy` | kWh | `0x1337` |
 
 ## Installation
 
@@ -95,13 +96,26 @@ moment around each poll. This add-on therefore:
 Do not set the interval below about 5 seconds. If the vendor app matters more than
 the poll rate, raise the interval.
 
+## Some tables can only be read from their base address
+
+The `0x1600` meter table is not a normal block of registers: a request for
+`0x162F` on its own is answered with "illegal data address", and so is a request
+for `0x1620` with any count - but a request for `0x1600` comes back with the
+whole table (the dongle always answers with the complete table, whatever count
+was asked for). The extractor therefore reads such tables through their base
+address and never asks for the individual registers.
+
+The house load lives in the meter table, but the same number is also available at
+`0x130B`, in the stable `0x1300` block, which never disappears. Read back to
+back the two copies agree to within 0.1 W, so `0x130B` is what is used and the
+meter table's copy is the fallback.
+
 ## The register map is dynamic
 
 The dongle assembles its Modbus map from the devices it finds on the RS485 bus, and
 **tables come and go**. The `0x1600` table held duplicate copies of the battery
 fields plus the meter's own load register, and at times it shrank to a single
-register or vanished entirely. The meter's load register (`0x162F`) in particular is
-intermittently absent.
+register or vanished entirely.
 
 Every register is therefore treated as optional:
 
@@ -118,8 +132,8 @@ the length of the poll. This add-on is built to keep that window as small as
 possible:
 
 * **one TCP connection per poll**, reused for every register in that poll
-* **one request per block of registers** - a poll is 10 requests for 32 fields,
-  not 32 requests
+* **one request per block of registers** - a poll is 11 requests for 36 fields,
+  not 36 requests
 * a **failed range is bisected**, not probed address by address, so a table that
   disappeared costs 2 requests rather than 20
 * an **8 second budget** on the whole poll - if the inverter stops answering, the

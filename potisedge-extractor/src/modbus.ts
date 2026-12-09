@@ -174,6 +174,24 @@ export interface ModbusOptions {
 }
 
 /**
+ * A table that the dongle will only answer from its base address.
+ *
+ * The 0x1600 meter table is the important one: a request for `0x162F` on its own
+ * comes back as "illegal data address", and so does a request for `0x1620` with
+ * any count - but a request for `0x1600` returns the whole table (the dongle
+ * always answers with the complete table, whatever count was asked for).
+ *
+ * The registers we want out of such a table are therefore read as part of one
+ * request at the base address, and are never requested individually.
+ */
+export interface TableRead {
+  /** the address the request has to start at */
+  base: number;
+  /** the addresses we want out of this table */
+  addresses: number[];
+}
+
+/**
  * Reads registers from the dongle, one short-lived connection per call.
  */
 export class ModbusClient {
@@ -210,17 +228,43 @@ export class ModbusClient {
    * RS485, and if the inverter is slow to answer that request can block for
    * seconds - during which the dongle is not talking to the cloud and its WiFi
    * link is busy.  Bounding the poll keeps the dongle responsive.
+   *
+   * `tables` lists the registers that can only be reached through a table's
+   * base address; they are read first and are then excluded from the ordinary
+   * per-address reads, so a request that the dongle would reject is never sent.
    */
   async read(
     addresses: number[],
     deadline?: number,
+    tables: TableRead[] = [],
   ): Promise<Map<number, number>> {
     const result = new Map<number, number>();
-    if (addresses.length === 0) return result;
+    if (addresses.length === 0 && tables.length === 0) return result;
 
     const socket = await this.connectWithRetry();
     try {
-      for (const [start, end] of coalesce(addresses, this.maxGap)) {
+      // Tables first: one request at the base address brings back the whole
+      // table, however many registers were asked for.
+      const handled = new Set<number>();
+      for (const table of tables) {
+        for (const address of table.addresses) handled.add(address);
+        if (deadline !== undefined && Date.now() > deadline) {
+          throw new ModbusTimeout('poll deadline exceeded');
+        }
+        try {
+          const values = await this.readRange(socket, table.base, 1);
+          for (let i = 0; i < values.length; i++) {
+            result.set(table.base + i, values[i]);
+          }
+        } catch (error) {
+          if (!(error instanceof ModbusException)) throw error;
+          // The table is not on the bus right now.  Its registers simply stay
+          // missing; the entities that depend on them report "unavailable".
+        }
+      }
+
+      const rest = addresses.filter((address) => !handled.has(address));
+      for (const [start, end] of coalesce(rest, this.maxGap)) {
         let offset = start;
         while (offset <= end) {
           const count = Math.min(this.maxCount, end - offset + 1);
