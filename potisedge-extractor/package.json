@@ -1,0 +1,21 @@
+{
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "gts": "^7.0.0",
+    "typescript": "^5.4.5"
+  },
+  "scripts": {
+    "cli": "node build/src/index.js",
+    "lint": "gts lint",
+    "clean": "gts clean",
+    "compile": "tsc",
+    "fix": "gts fix",
+    "prepare": "npm run compile",
+    "pretest": "npm run compile",
+    "test": "node --test --test-force-exit test/*.test.cjs",
+    "posttest": "npm run lint"
+  },
+  "dependencies": {
+    "mqtt": "^5.16.1"
+  }
+}

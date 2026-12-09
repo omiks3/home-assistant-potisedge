@@ -1,0 +1,108 @@
+/**
+ * Configuration for the add-on.
+ *
+ * Home Assistant passes add-on options as environment variables (when the
+ * add-on declares `environment: true`) and/or as /data/options.json.  Both are
+ * supported; environment variables win.
+ */
+import fs from 'node:fs';
+
+export interface Config {
+  /** IP or hostname of the inverter communication dongle */
+  host: string;
+  /** Modbus TCP port, normally 502 */
+  port: number;
+  /** Modbus unit id. The dongle ignores this, but keep it at 1. */
+  unitId: number;
+  /** MQTT broker URL, e.g. mqtt://core-mosquitto:1883 */
+  mqttUrl: string;
+  /** MQTT username, empty for an anonymous broker */
+  mqttUser?: string;
+  /** MQTT password */
+  mqttPass?: string;
+  /** Topic prefix for the state topics */
+  mqttPrefix: string;
+  /** Seconds between polls.  The dongle serves one client at a time and will
+   *  not talk to the cloud while we are connected, so keep this gentle. */
+  pollInterval: number;
+  /** MQTT server for HA discovery */
+  discoveryPrefix: string;
+  /** Friendly name for the device */
+  deviceName: string;
+  /** Publish to the cloud for analytics - off by default */
+  analytics: boolean;
+}
+
+interface AddonOptions {
+  potisedge_host?: string;
+  potisedge_port?: string | number;
+  mqtt_url?: string;
+  mqtt_user?: string;
+  mqtt_pass?: string;
+  mqtt_prefix?: string;
+  poll_interval?: string | number;
+  discovery_prefix?: string;
+  device_name?: string;
+  analytics?: string | boolean;
+}
+
+function readOptionsFile(): AddonOptions {
+  try {
+    const raw = fs.readFileSync('/data/options.json', 'utf8');
+    return JSON.parse(raw) as AddonOptions;
+  } catch {
+    return {};
+  }
+}
+
+function asBool(value: unknown, fallback: boolean): boolean {
+  if (value === undefined || value === null || value === '') return fallback;
+  if (typeof value === 'boolean') return value;
+  return String(value).toLowerCase() === 'true';
+}
+
+function asNumber(value: unknown, fallback: number): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+export function loadConfig(): Config {
+  const file = readOptionsFile();
+  const env = process.env;
+
+  const pick = <T extends keyof AddonOptions>(
+    key: T,
+    envKey: string,
+  ): AddonOptions[T] | undefined => {
+    const fromEnv = env[envKey];
+    if (fromEnv !== undefined && fromEnv !== '') {
+      return fromEnv as AddonOptions[T];
+    }
+    return file[key];
+  };
+
+  const host =
+    (pick('potisedge_host', 'POTISEDGE_HOST') as string | undefined) ??
+    '192.168.20.15';
+
+  return {
+    host,
+    port: asNumber(pick('potisedge_port', 'POTISEDGE_PORT'), 502),
+    unitId: asNumber(pick('potisedge_port', 'POTISEDGE_UNIT'), 1),
+    mqttUrl:
+      (pick('mqtt_url', 'MQTT_URL') as string | undefined) ??
+      'mqtt://core-mosquitto:1883',
+    mqttUser: (pick('mqtt_user', 'MQTT_USER') as string | undefined) || undefined,
+    mqttPass: (pick('mqtt_pass', 'MQTT_PASS') as string | undefined) || undefined,
+    mqttPrefix:
+      (pick('mqtt_prefix', 'MQTT_PREFIX') as string | undefined) ?? 'homeassistant',
+    pollInterval: asNumber(pick('poll_interval', 'POLL_INTERVAL'), 30),
+    discoveryPrefix:
+      (pick('discovery_prefix', 'DISCOVERY_PREFIX') as string | undefined) ??
+      'homeassistant',
+    deviceName:
+      (pick('device_name', 'DEVICE_NAME') as string | undefined) ??
+      'PotisEdge IPS-6K-L120-S',
+    analytics: asBool(pick('analytics', 'ANALYTICS'), false),
+  };
+}

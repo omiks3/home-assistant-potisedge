@@ -1,0 +1,269 @@
+/**
+ * Minimal Modbus TCP client for the iPotisEdge communication dongle.
+ *
+ * Two things matter for this device and they are the reason this is not a
+ * generic library:
+ *
+ *  1. The dongle serves exactly ONE Modbus TCP client at a time.  While we hold
+ *     a connection it stops talking to the cloud, which means the vendor app
+ *     stops updating.  Every read therefore opens a socket, does the minimum
+ *     number of requests and closes again.  Never keep a connection open.
+ *
+ *  2. Only function code 3 (read holding registers) works.  FC4 (read input
+ *     registers) is not implemented by the dongle - it never answers and just
+ *     hangs the socket.
+ *
+ * The dongle rejects the whole request if ANY address in the range is invalid,
+ * so reads are coalesced into runs of consecutive addresses.
+ */
+import net from 'node:net';
+
+export const FC_HOLDING = 3;
+
+export class ModbusException extends Error {
+  constructor(
+    readonly code: number,
+    readonly address?: number,
+  ) {
+    super(
+      `Modbus exception ${code}${
+        address === undefined ? '' : ` at address 0x${address.toString(16)}`
+      }`,
+    );
+  }
+}
+
+export class ModbusTimeout extends Error {
+  constructor(message = 'Modbus request timed out') {
+    super(message);
+  }
+}
+
+/** Signed 16 bit helpers - the dongle uses two's complement for powers. */
+export function toSigned16(value: number): number {
+  return value >= 0x8000 ? value - 0x10000 : value;
+}
+
+/**
+ * Group a list of addresses into the smallest set of consecutive ranges.
+ * `maxGap` merges ranges that are close together, trading a few extra
+ * registers for fewer requests.
+ */
+export function coalesce(addresses: number[], maxGap = 8): Array<[number, number]> {
+  const sorted = [...new Set(addresses)].sort((a, b) => a - b);
+  const ranges: Array<[number, number]> = [];
+  for (const address of sorted) {
+    const last = ranges[ranges.length - 1];
+    if (last && address - last[1] <= maxGap) {
+      last[1] = address;
+    } else {
+      ranges.push([address, address]);
+    }
+  }
+  return ranges;
+}
+
+interface RawResponse {
+  unitId: number;
+  functionCode: number;
+  payload: Buffer;
+}
+
+/** Send one Modbus request on an already connected socket. */
+function request(
+  socket: net.Socket,
+  unitId: number,
+  functionCode: number,
+  address: number,
+  count: number,
+  timeoutMs: number,
+): Promise<RawResponse> {
+  return new Promise((resolve, reject) => {
+    const pdu = Buffer.alloc(5);
+    pdu.writeUInt8(functionCode, 0);
+    pdu.writeUInt16BE(address, 1);
+    pdu.writeUInt16BE(count, 3);
+    // MBAP: transaction id, protocol id, length (unit id + PDU), unit id
+    const mbap = Buffer.alloc(7);
+    mbap.writeUInt16BE(0, 0);
+    mbap.writeUInt16BE(0, 2);
+    mbap.writeUInt16BE(pdu.length + 1, 4);
+    mbap.writeUInt8(unitId, 6);
+
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      reject(new ModbusTimeout());
+    }, timeoutMs);
+
+    const onData = (chunk: Buffer) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.off('data', onData);
+      const length = chunk.readUInt16BE(4);
+      const body = chunk.subarray(7, 6 + length);
+      resolve({
+        unitId: chunk.readUInt8(6),
+        functionCode: body.readUInt8(0),
+        payload: body.subarray(1),
+      });
+    };
+
+    socket.on('data', onData);
+    socket.once('error', (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(error);
+    });
+    socket.write(Buffer.concat([mbap, pdu]));
+  });
+}
+
+export interface ModbusOptions {
+  host: string;
+  port?: number;
+  unitId?: number;
+  timeoutMs?: number;
+  maxCount?: number;
+  /** how far apart two addresses may be and still share one request */
+  maxGap?: number;
+  /** how many times to retry a refused connection */
+  connectRetries?: number;
+  /** base delay between connection retries */
+  connectRetryDelayMs?: number;
+}
+
+/**
+ * Reads registers from the dongle, one short-lived connection per call.
+ */
+export class ModbusClient {
+  private readonly host: string;
+  private readonly port: number;
+  private readonly unitId: number;
+  private readonly timeoutMs: number;
+  private readonly maxCount: number;
+  private readonly maxGap: number;
+  private readonly connectRetries: number;
+  private readonly connectRetryDelayMs: number;
+
+  constructor(options: ModbusOptions) {
+    this.host = options.host;
+    this.port = options.port ?? 502;
+    this.unitId = options.unitId ?? 1;
+    this.timeoutMs = options.timeoutMs ?? 10000;
+    this.maxCount = options.maxCount ?? 100;
+    this.maxGap = options.maxGap ?? 20;
+    this.connectRetries = options.connectRetries ?? 6;
+    this.connectRetryDelayMs = options.connectRetryDelayMs ?? 2000;
+  }
+
+  /**
+   * Read a list of addresses, returning a map of address -> raw value.
+   *
+   * ONE connection is used for the whole read and closed again immediately
+   * afterwards.  The dongle refuses new connections for a second or two after a
+   * client disconnects, so opening a connection per request would make a poll
+   * take tens of seconds and hold the dongle (and the vendor app) hostage.
+   */
+  async read(addresses: number[]): Promise<Map<number, number>> {
+    const result = new Map<number, number>();
+    if (addresses.length === 0) return result;
+
+    const socket = await this.connectWithRetry();
+    try {
+      for (const [start, end] of coalesce(addresses, this.maxGap)) {
+        let offset = start;
+        while (offset <= end) {
+          const count = Math.min(this.maxCount, end - offset + 1);
+          try {
+            const values = await this.readRange(socket, offset, count);
+            for (let i = 0; i < values.length; i++) {
+              result.set(offset + i, values[i]);
+            }
+            offset += count;
+          } catch (error) {
+            if (!(error instanceof ModbusException)) throw error;
+            // The dongle rejects the WHOLE request if any address in it is
+            // invalid, and the register map is dynamic - a table can appear or
+            // disappear between polls.  Retry this range one address at a time so
+            // a single dead register only costs us that register.
+            for (let a = offset; a < offset + count; a++) {
+              try {
+                const single = await this.readRange(socket, a, 1);
+                result.set(a, single[0]);
+              } catch {
+                // this address does not exist right now - skip it
+              }
+            }
+            offset += count;
+          }
+        }
+      }
+    } finally {
+      socket.destroy();
+    }
+    return result;
+  }
+
+  /** Read one contiguous range of registers over an open socket. */
+  private async readRange(
+    socket: net.Socket,
+    address: number,
+    count: number,
+  ): Promise<number[]> {
+    const response = await request(
+      socket,
+      this.unitId,
+      FC_HOLDING,
+      address,
+      count,
+      this.timeoutMs,
+    );
+    if (response.functionCode & 0x80) {
+      throw new ModbusException(response.payload.readUInt8(0), address);
+    }
+    const byteCount = response.payload.readUInt8(0);
+    const values: number[] = [];
+    for (let i = 0; i < byteCount / 2; i++) {
+      values.push(response.payload.readUInt16BE(1 + i * 2));
+    }
+    return values;
+  }
+
+  /**
+   * The dongle refuses new connections while it is busy (it is polling the
+   * inverter over RS485, or recovering from the previous client).  It typically
+   * frees up within a few seconds, so retry with a short backoff rather than
+   * treating the refusal as fatal.
+   */
+  private async connectWithRetry(): Promise<net.Socket> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < this.connectRetries; attempt++) {
+      try {
+        return await this.connect();
+      } catch (error) {
+        lastError = error;
+        await new Promise((resolve) =>
+          setTimeout(resolve, this.connectRetryDelayMs * (attempt + 1)),
+        );
+      }
+    }
+    throw lastError instanceof Error
+      ? lastError
+      : new Error('could not connect to the dongle');
+  }
+
+  private connect(): Promise<net.Socket> {
+    return new Promise((resolve, reject) => {
+      const socket = new net.Socket();
+      socket.setNoDelay(true);
+      socket.once('connect', () => resolve(socket));
+      socket.once('error', (error) => reject(error));
+      socket.connect(this.port, this.host);
+    });
+  }
+}

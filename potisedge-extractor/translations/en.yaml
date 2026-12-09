@@ -1,0 +1,39 @@
+configuration:
+  potisedge_host:
+    name: Dongle IP address
+    description: >-
+      IP address or hostname of the iPotisEdge inverter communication dongle.
+      This is the WiFi/LAN dongle, not the inverter itself.
+  potisedge_port:
+    name: Modbus TCP port
+    description: Modbus TCP port of the dongle. Almost always 502.
+  mqtt_url:
+    name: MQTT broker URL
+    description: >-
+      URL of the MQTT broker, for example mqtt://core-mosquitto:1883 for the
+      Mosquitto add-on. Leave empty to use the Mosquitto add-on.
+  mqtt_user:
+    name: MQTT username
+    description: >-
+      Username for the MQTT broker. Leave empty if the broker allows anonymous
+      connections.
+  mqtt_pass:
+    name: MQTT password
+    description: Password for the MQTT broker.
+  mqtt_prefix:
+    name: MQTT topic prefix
+    description: Prefix for the state topics, homeassistant by default.
+  poll_interval:
+    name: Poll interval
+    description: >-
+      Seconds between polls. The dongle serves one Modbus client at a time and
+      does not talk to the cloud while it is busy, so the vendor app will be
+      unavailable briefly around each poll. 30 seconds is plenty.
+  discovery_prefix:
+    name: Discovery topic prefix
+    description: Prefix for the Home Assistant MQTT discovery topics.
+  device_name:
+    name: Device name
+    description: Name shown for the device in Home Assistant.
+network:
+  192.168.20.0/24: The inverter communication dongle must be reachable from Home Assistant.
