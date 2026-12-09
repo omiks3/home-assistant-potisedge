@@ -193,7 +193,21 @@ export const FIELDS: Field[] = [
     deviceClass: 'energy',
     stateClass: 'total_increasing',
     plausible: [0, 100000],
-    description: 'Energy through the grid feeder today',
+    description:
+      'Energy through the grid feeder today. Resets at midnight. The energy balance ' +
+      'checks out: production (ac_coupler_daily_energy) = house consumption ' +
+      '(load_daily_energy) + grid feeder',
+  },
+  {
+    name: 'grid_total_feeder_energy',
+    address: 0x1309,
+    kind: 'u16',
+    scale: 0.01,
+    unit: 'kWh',
+    deviceClass: 'energy',
+    stateClass: 'total_increasing',
+    plausible: [0, 1000000],
+    description: 'Total energy through the grid feeder since installation',
   },
 
   // --- grid voltage / frequency ----------------------------------------

@@ -102,6 +102,7 @@ function request(
       clearTimeout(timer);
       socket.off('data', onData);
       socket.off('error', onError);
+      socket.off('close', onClose);
     };
     const timer = setTimeout(() => {
       if (settled) return;
@@ -111,17 +112,30 @@ function request(
       reject(new ModbusTimeout());
     }, timeoutMs);
 
+    // A Modbus TCP response is a MBAP header followed by a PDU, and the header
+    // carries the total length.  TCP gives no guarantee that one 'data' event
+    // contains one whole frame - it can be split across several, or several
+    // frames can arrive together - so accumulate and parse the length.
+    let buffer = Buffer.alloc(0);
     const onData = (chunk: Buffer) => {
       if (settled) return;
-      settled = true;
-      cleanup();
-      const length = chunk.readUInt16BE(4);
-      const body = chunk.subarray(7, 6 + length);
-      resolve({
-        unitId: chunk.readUInt8(6),
-        functionCode: body.readUInt8(0),
-        payload: body.subarray(1),
-      });
+      buffer = Buffer.concat([buffer, chunk]);
+      while (buffer.length >= 7) {
+        const length = buffer.readUInt16BE(4);
+        const total = 6 + length; // MBAP header (6) + unit id + PDU
+        if (buffer.length < total) return; // wait for the rest
+        const frame = buffer.subarray(0, total);
+        buffer = buffer.subarray(total);
+        const body = frame.subarray(7); // skip the MBAP header and the unit id
+        settled = true;
+        cleanup();
+        resolve({
+          unitId: frame.readUInt8(6),
+          functionCode: body.readUInt8(0),
+          payload: body.subarray(1),
+        });
+        return;
+      }
     };
 
     const onError = (error: Error) => {
@@ -131,8 +145,16 @@ function request(
       reject(error);
     };
 
+    const onClose = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new ModbusTimeout('connection closed before a reply arrived'));
+    };
+
     socket.on('data', onData);
     socket.on('error', onError);
+    socket.on('close', onClose);
     socket.write(Buffer.concat([mbap, pdu]));
   });
 }
@@ -326,7 +348,11 @@ export class ModbusClient {
       const socket = new net.Socket();
       socket.setNoDelay(true);
       socket.once('connect', () => resolve(socket));
-      socket.once('error', (error) => reject(error));
+      socket.once('error', (error) => {
+        // do not leak the socket on a failed connection attempt
+        socket.destroy();
+        reject(error);
+      });
       socket.connect(this.port, this.host);
     });
   }

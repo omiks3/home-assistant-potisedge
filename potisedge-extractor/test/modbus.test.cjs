@@ -24,3 +24,32 @@ test('toSigned16 converts two complement powers', () => {
   assert.strictEqual(toSigned16(0x0032), 50);
   assert.strictEqual(toSigned16(0x8000), -32768);
 });
+
+test('a Modbus frame split across TCP chunks is reassembled', async () => {
+  // a fake dongle that answers with the frame in two pieces
+  const net = require('node:net');
+  const server = net.createServer((socket) => {
+    socket.on('data', () => {
+      // two registers worth of data
+      const pdu = Buffer.from([0x03, 0x04, 0x12, 0x34, 0x56, 0x78]);
+      const mbap = Buffer.alloc(7);
+      mbap.writeUInt16BE(1, 0);
+      mbap.writeUInt16BE(0, 2);
+      mbap.writeUInt16BE(pdu.length + 1, 4);
+      mbap.writeUInt8(1, 6);
+      const frame = Buffer.concat([mbap, pdu]);
+      socket.write(frame.subarray(0, 5));
+      setTimeout(() => socket.write(frame.subarray(5)), 20);
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+
+  const {ModbusClient} = require('../build/src/modbus.js');
+  const client = new ModbusClient({host: '127.0.0.1', port, timeoutMs: 5000});
+  const values = await client.read([0x0000, 0x0001]);
+  server.close();
+
+  assert.strictEqual(values.get(0x0000), 0x1234);
+  assert.strictEqual(values.get(0x0001), 0x5678);
+});

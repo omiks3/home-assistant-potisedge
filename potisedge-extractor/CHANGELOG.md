@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.1
+
+Bug fixes from a full code review:
+
+- **Reassemble Modbus frames properly.** A TCP 'data' event is not guaranteed to
+  contain a whole Modbus frame - it can be split across several, or several frames
+  can arrive together. The reader now uses the length in the MBAP header and waits
+  for the rest of the frame. Previously a split frame would read a garbage length
+  and leave the request hanging until it timed out.
+- **Close the socket if the connection attempt fails**, instead of leaving it to
+  the runtime to clean up.
+- Report a connection that closes before a reply arrives as a timeout rather than
+  leaving the request pending.
+
 ## 0.2.0
 
 Performance and robustness, after a review of the polling behaviour:

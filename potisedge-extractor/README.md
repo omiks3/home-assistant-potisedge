@@ -23,7 +23,8 @@ to the inverter's own communication dongle over Modbus TCP.
 | `sensor.potisedge_grid_import_power` | W | derived | The opposite sign - import positive, which is the convention the vendor app's Grid page uses |
 | `sensor.potisedge_grid_voltage` | V | `0x1350` | |
 | `sensor.potisedge_grid_frequency` | Hz | `0x1005` | |
-| `sensor.potisedge_grid_daily_feeder_energy` | kWh | `0x1335` | |
+| `sensor.potisedge_grid_daily_feeder_energy` | kWh | `0x1335` | Resets at midnight |
+| `sensor.potisedge_grid_total_feeder_energy` | kWh | `0x1309` | |
 | `sensor.potisedge_load_daily_energy` | kWh | `0x1337` | |
 | `sensor.potisedge_load_total_energy` | kWh | `0x1311` | |
 
