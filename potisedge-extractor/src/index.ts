@@ -35,12 +35,16 @@ function decodeValue(
     default:
       value = first;
   }
-  if (field.address2 !== undefined) {
-    const second = raw.get(field.address2);
-    if (second === undefined) return undefined;
-    const secondValue =
-      field.kind === 's16' ? toSigned16(second) : second;
-    value += field.op === '-' ? -secondValue : secondValue;
+  if (field.terms) {
+    let total = 0;
+    for (const term of field.terms) {
+      const rawValue = raw.get(term.address);
+      if (rawValue === undefined) return undefined;
+      const termValue =
+        field.kind === 's16' ? toSigned16(rawValue) : rawValue;
+      total += term.sign * termValue;
+    }
+    value = total;
   }
   value *= field.scale;
   if (field.plausible) {
@@ -83,7 +87,7 @@ async function main(): Promise<void> {
   const addresses = new Set<number>(EXTRA_ADDRESSES);
   for (const field of FIELDS) {
     addresses.add(field.address);
-    if (field.address2 !== undefined) addresses.add(field.address2);
+    if (field.terms) for (const term of field.terms) addresses.add(term.address);
     for (const extra of field.extraAddresses ?? []) addresses.add(extra);
   }
 

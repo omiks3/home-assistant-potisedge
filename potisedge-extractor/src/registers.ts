@@ -30,10 +30,12 @@ export interface Field {
   /** exclude values outside this range - the dongle sometimes returns a corrupt
    *  block scaled up by ~15x, and dead registers return 0xFFFF */
   plausible?: [number, number];
-  /** optional second address; the value is the sum of both */
-  address2?: number;
-  /** how to combine address and address2 */
-  op?: '+' | '-';
+  /**
+   * Optional list of signed terms.  When present the value is the sum of the
+   * signed registers, scaled once at the end.  This is how the derived power
+   * quantities are expressed.
+   */
+  terms?: Array<{address: number; sign: 1 | -1}>;
   /** extra address needed to work out this field */
   extraAddresses?: number[];
   description?: string;
@@ -134,8 +136,11 @@ export const FIELDS: Field[] = [
   {
     name: 'grid_power',
     address: 0x1504,
-    address2: 0x162F,
-    op: '-',
+    terms: [
+      {address: 0x1504, sign: 1},   // production coming in through the AC coupler
+      {address: 0x200A, sign: 1},   // battery discharging into the bus
+      {address: 0x162F, sign: -1},  // what the house is using
+    ],
     kind: 's16',
     scale: 0.1,
     unit: 'W',
@@ -143,15 +148,19 @@ export const FIELDS: Field[] = [
     stateClass: 'measurement',
     plausible: [-15000, 15000],
     description:
-      'Power flowing OUT to the grid. Derived as ac_coupler_power - house_load ' +
-      'because no grid CT is fitted, so the vendor app derives it the same way. ' +
-      'house_load = ac_coupler_power - grid_power',
+      'Power flowing OUT to the grid (export positive). The balance at the AC bus ' +
+      'is house_load = ac_coupler_power + battery_power - grid_power, so this is ' +
+      'ac_coupler_power + battery_power - house_load. Verified against the vendor ' +
+      'app: while its Grid page read 0.00W this register read 0-9W.',
   },
   {
     name: 'grid_import_power',
     address: 0x162F,
-    address2: 0x1504,
-    op: '-',
+    terms: [
+      {address: 0x162F, sign: 1},   // what the house is using
+      {address: 0x1504, sign: -1},  // production coming in
+      {address: 0x200A, sign: -1},  // battery charging takes some of it
+    ],
     kind: 's16',
     scale: 0.1,
     unit: 'W',
@@ -159,8 +168,8 @@ export const FIELDS: Field[] = [
     stateClass: 'measurement',
     plausible: [-15000, 15000],
     description:
-      'Power flowing IN from the grid - the opposite sign of grid_power. This is ' +
-      'the sign convention the vendor app uses on its Grid page (negative = exporting)',
+      'Power flowing IN from the grid - the opposite sign of grid_power, and the ' +
+      'sign convention the vendor app uses on its Grid page (negative = exporting)',
   },
   {
     name: 'load_daily_energy',

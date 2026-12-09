@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.2
+
+- **Fix the energy balance.** The grid power was derived as
+  `ac_coupler_power - house_load`, which left out the battery entirely and was
+  therefore wrong whenever the battery was moving power. The balance at the AC bus
+  is
+  `house_load = ac_coupler_power + battery_power - grid_power`,
+  so the grid power is now
+  `ac_coupler_power + battery_power - house_load`.
+  Verified against the vendor app: over a stretch when its Grid page read 0.00 W the
+  old formula read -78 to -171 W while the new one reads 0-9 W.
+
 ## 0.2.1
 
 Bug fixes from a full code review:
