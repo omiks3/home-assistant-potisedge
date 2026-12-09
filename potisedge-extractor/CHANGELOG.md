@@ -18,6 +18,12 @@
 - The counters that reset at midnight are now published with state class
   `total` instead of `total_increasing`, so Home Assistant does not see a huge
   negative jump when they reset.
+- **Stale entities clean themselves up.** `potisedge_ac_couple_voltage` (a typo
+  in an early version), `potisedge_grid_current` (which never worked) and
+  `potisedge_daily_energy` (a duplicate of the load energy) are taken off the
+  MQTT broker on start-up, so Home Assistant no longer shows them.  The
+  entities still have to be removed from Home Assistant's entity registry once
+  - after that they do not come back.
 
 ## 0.2.2
 

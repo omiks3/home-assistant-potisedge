@@ -57,6 +57,17 @@ export const HOUSE_LOAD_ADDRESS = 0x130b;
 export const HOUSE_LOAD_BACKUP_ADDRESS = 0x162f;
 export const HOUSE_LOAD_BACKUP_TABLE_BASE = 0x1600;
 
+/**
+ * Entities that earlier versions of the add-on published and that no longer
+ * exist.  They are removed from the broker on start-up so that Home Assistant
+ * does not keep showing them.
+ */
+export const RETIRED_FIELDS = [
+  'ac_couple_voltage', // a typo in an early version
+  'grid_current',      // never worked
+  'daily_energy',      // a duplicate of load_daily_energy
+];
+
 /** Registers that must be read for any of the fields below. */
 export const EXTRA_ADDRESSES = [0x1300, 0x1500, 0x2000, 0x2006, 0x200A, 0x1005, 0x1350];
 

@@ -37,3 +37,15 @@ test('the grid power terms implement the energy balance', () => {
     {address: 0x200a, sign: -1},
   ]);
 });
+
+test('the retired entities are the ones that are no longer published', () => {
+  const {FIELDS, RETIRED_FIELDS} = require('../build/src/registers.js');
+  const names = new Set(FIELDS.map((f) => f.name));
+  for (const name of RETIRED_FIELDS) {
+    assert.ok(!names.has(name), `${name} must not be published any more`);
+  }
+  // the three that were actually left on the broker by earlier versions
+  for (const name of ['ac_couple_voltage', 'grid_current', 'daily_energy']) {
+    assert.ok(RETIRED_FIELDS.includes(name), `${name} must be retired`);
+  }
+});

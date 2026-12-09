@@ -13,6 +13,7 @@ const DEVICE_IDENTIFIER = 'ipotisedge_ips6k_l120_s';
 export class HomeAssistantPublisher {
   private readonly client: MqttClient;
   private readonly discovered = new Set<string>();
+  private readonly retired = new Set<string>();
   private connected = false;
 
   constructor(private readonly config: Config) {
@@ -33,6 +34,8 @@ export class HomeAssistantPublisher {
       console.log(
         `connected to MQTT broker at ${redactUrl(this.config.mqttUrl)}`,
       );
+      // now that we are connected, take the retired entities off the broker
+      for (const name of this.retired) this.publishRetirement(name);
     });
     this.client.on('close', () => {
       this.connected = false;
@@ -94,6 +97,24 @@ export class HomeAssistantPublisher {
       JSON.stringify(config),
       {retain: true, qos: 1},
     );
+  }
+
+  /**
+   * Remove an entity that an earlier version of the add-on published.
+   *
+   * An empty payload on the discovery topic tells Home Assistant to drop the
+   * entity, and an empty state payload clears the retained value.  If the
+   * broker connection is not up yet the removal waits for it.
+   */
+  retire(name: string): void {
+    this.retired.add(name);
+    if (this.connected) this.publishRetirement(name);
+  }
+
+  private publishRetirement(name: string): void {
+    this.client.publish(this.stateTopic(name), '', {retain: true, qos: 0});
+    this.client.publish(this.discoveryTopic(name), '', {retain: true, qos: 1});
+    console.log(`removed the retired entity ${name}`);
   }
 
   async close(): Promise<void> {

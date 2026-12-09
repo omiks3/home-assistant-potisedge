@@ -10,6 +10,7 @@ import {ModbusClient, toSigned16} from './modbus';
 import {
   FIELDS,
   EXTRA_ADDRESSES,
+  RETIRED_FIELDS,
   HOUSE_LOAD_ADDRESS,
   HOUSE_LOAD_BACKUP_ADDRESS,
   HOUSE_LOAD_BACKUP_TABLE_BASE,
@@ -90,6 +91,10 @@ async function main(): Promise<void> {
     unitId: config.unitId,
   });
   const publisher = new HomeAssistantPublisher(config);
+
+  // Entities from earlier versions of the add-on are taken off the broker, so
+  // Home Assistant does not keep showing sensors that no longer exist.
+  for (const name of RETIRED_FIELDS) publisher.retire(name);
 
   const addresses = new Set<number>(EXTRA_ADDRESSES);
   for (const field of FIELDS) {
