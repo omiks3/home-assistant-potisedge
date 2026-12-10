@@ -114,6 +114,20 @@ balance built on it drifts by thousands of watts.
 The direct reading was checked against a second inverter on the same grid: over
 an hour the two meters agreed to within 36 W on average.
 
+## Using it with the Home Assistant energy dashboard
+
+The energy dashboard wants two energy entities per grid: one for what comes in
+from the grid and one for what goes out to the grid. They are here:
+
+| Dashboard slot | Entity |
+|---|---|
+| Grid import | `sensor.potisedge_grid_total_import_energy` (`0x1307`) |
+| Grid export | `sensor.potisedge_grid_total_feeder_energy` (`0x1309`) |
+
+Both are totals in kWh that only ever go up. The matching *power* entities are
+`sensor.potisedge_grid_import_power` (positive while importing) and
+`sensor.potisedge_grid_power` (positive while exporting).
+
 ## Some tables can only be read from their base address
 
 The `0x1600` meter table is not a normal block of registers: a request for
