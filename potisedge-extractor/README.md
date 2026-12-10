@@ -19,8 +19,8 @@ to the inverter's own communication dongle over Modbus TCP.
 | `sensor.potisedge_ac_coupler_daily_energy` | kWh | `0x1511` | |
 | `sensor.potisedge_ac_coupler_total_energy` | kWh | `0x1513` | |
 | `sensor.potisedge_house_load` | W | `0x130B` | The meter's own load register - the same number the app shows as "Load L1". The meter table holds the same value at `0x162F`, which is used as a fallback |
-| `sensor.potisedge_grid_power` | W | derived | **Export positive**: `ac_coupler_power + battery_power − house_load`. So `house_load = ac_coupler_power + battery_power − grid_power` |
-| `sensor.potisedge_grid_import_power` | W | derived | The opposite sign - import positive, which is the convention the vendor app's Grid page uses |
+| `sensor.potisedge_grid_power` | W | `0x2F09` | **Export positive**. Read straight from the grid meter in the `0x2F00` table - a direct measurement, not a balance |
+| `sensor.potisedge_grid_import_power` | W | `0x2F09` | The opposite sign - import positive, which is the convention the vendor app's Grid page uses (and the one the grid meter itself uses) |
 | `sensor.potisedge_grid_voltage` | V | `0x1350` | |
 | `sensor.potisedge_grid_frequency` | Hz | `0x1005` | |
 | `sensor.potisedge_grid_daily_feeder_energy` | kWh | `0x1335` | Energy fed OUT to the grid today. Resets at midnight |
@@ -95,6 +95,24 @@ moment around each poll. This add-on therefore:
 
 Do not set the interval below about 5 seconds. If the vendor app matters more than
 the poll rate, raise the interval.
+
+## The grid power is measured, not worked out
+
+The grid connection's power is read directly from the grid meter, which lives in
+the `0x2F00` table:
+
+| Register | Meaning |
+|---|---|
+| `0x2F09` | The grid connection's power, in watts. **Negative while the site is exporting** |
+
+Earlier versions worked the grid power out from a balance
+(`ac_coupler_power + battery_power − house_load`). That is wrong: the
+AC-couple meter's own power register (`0x1504`) does not always hold the
+production - it can read something else entirely for hours at a time - and a
+balance built on it drifts by thousands of watts.
+
+The direct reading was checked against a second inverter on the same grid: over
+an hour the two meters agreed to within 36 W on average.
 
 ## Some tables can only be read from their base address
 

@@ -21,21 +21,35 @@ test('the grid and battery power registers are signed', () => {
   assert.strictEqual(battery.kind, 's16');
 });
 
-test('the grid power terms implement the energy balance', () => {
-  const {FIELDS, HOUSE_LOAD_ADDRESS} = require('../build/src/registers.js');
+test('the grid power is read from the grid meter, not worked out from a balance', () => {
+  const {FIELDS} = require('../build/src/registers.js');
   const grid = FIELDS.find((f) => f.name === 'grid_power');
   const importPower = FIELDS.find((f) => f.name === 'grid_import_power');
-  // house_load = ac_coupler_power + battery_power - grid_power
-  assert.deepStrictEqual(grid.terms, [
-    {address: 0x1504, sign: 1},
-    {address: 0x200a, sign: 1},
-    {address: HOUSE_LOAD_ADDRESS, sign: -1},
-  ]);
-  assert.deepStrictEqual(importPower.terms, [
-    {address: HOUSE_LOAD_ADDRESS, sign: 1},
-    {address: 0x1504, sign: -1},
-    {address: 0x200a, sign: -1},
-  ]);
+  // 0x2F09 is the grid meter's own power reading: negative while exporting
+  assert.strictEqual(importPower.address, 0x2f09);
+  assert.strictEqual(importPower.kind, 's16');
+  assert.strictEqual(importPower.scale, 1);
+  // the export-positive entity is the same reading with the sign flipped
+  assert.deepStrictEqual(grid.terms, [{address: 0x2f09, sign: -1}]);
+  assert.strictEqual(grid.scale, 1);
+});
+
+test('the house load comes from the stable block, with the meter table as a fallback', () => {
+  const {
+    FIELDS,
+    HOUSE_LOAD_ADDRESS,
+    HOUSE_LOAD_BACKUP_ADDRESS,
+    HOUSE_LOAD_BACKUP_TABLE_BASE,
+  } = require('../build/src/registers.js');
+  const houseLoad = FIELDS.find((f) => f.name === 'house_load');
+  assert.ok(houseLoad, 'the house load field must exist');
+  // 0x130B is in the stable 0x1300 block, which never disappears
+  assert.strictEqual(HOUSE_LOAD_ADDRESS, 0x130b);
+  assert.strictEqual(houseLoad.address, HOUSE_LOAD_ADDRESS);
+  // the meter table holds the same number at 0x162F, reachable only from the
+  // table's base address
+  assert.strictEqual(HOUSE_LOAD_BACKUP_ADDRESS, 0x162f);
+  assert.strictEqual(HOUSE_LOAD_BACKUP_TABLE_BASE, 0x1600);
 });
 
 test('the retired entities are the ones that are no longer published', () => {

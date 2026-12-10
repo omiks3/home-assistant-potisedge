@@ -95,24 +95,6 @@ test('a table that is not on the bus leaves its registers missing', async () => 
   assert.strictEqual(values.get(0x162f), undefined);
 });
 
-test('the house load comes from the stable block, with the meter table as a fallback', () => {
-  const {
-    FIELDS,
-    HOUSE_LOAD_ADDRESS,
-    HOUSE_LOAD_BACKUP_ADDRESS,
-    HOUSE_LOAD_BACKUP_TABLE_BASE,
-  } = require('../build/src/registers.js');
-  const houseLoad = FIELDS.find((f) => f.name === 'house_load');
-  assert.ok(houseLoad, 'the house load field must exist');
-  // 0x130B is in the stable 0x1300 block, which never disappears
-  assert.strictEqual(HOUSE_LOAD_ADDRESS, 0x130b);
-  assert.strictEqual(houseLoad.address, HOUSE_LOAD_ADDRESS);
-  // the meter table holds the same number at 0x162F, reachable only from the
-  // table's base address
-  assert.strictEqual(HOUSE_LOAD_BACKUP_ADDRESS, 0x162f);
-  assert.strictEqual(HOUSE_LOAD_BACKUP_TABLE_BASE, 0x1600);
-});
-
 test('the grid connection has both an import and an export energy counter', () => {
   const {FIELDS} = require('../build/src/registers.js');
   const byName = Object.fromEntries(FIELDS.map((f) => [f.name, f]));

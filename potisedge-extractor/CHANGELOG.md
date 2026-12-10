@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.4
+
+- **The grid power is now measured instead of worked out.** The grid connection's
+  power is read directly from the grid meter in the `0x2F00` table (`0x2F09`, in
+  watts, negative while the site is exporting).
+
+  The old version worked it out from a balance -
+  `ac_coupler_power + battery_power - house_load` - and that was wrong: the
+  AC-couple meter's own power register (`0x1504`) does not always hold the
+  production. Over one afternoon it read -1500 to -3200 W while the production
+  was really about 5000 W, which put the grid power thousands of watts out.
+
+  The direct reading was checked against a second inverter on the same grid:
+  over an hour the two meters agreed to within 36 W on average (correlation
+  0.87 over the samples, which include the meter noise of both).
+
 ## 0.2.3
 
 - **The house load actually reads now.** The meter table can only be read from

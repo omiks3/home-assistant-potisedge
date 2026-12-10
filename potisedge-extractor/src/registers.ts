@@ -162,42 +162,32 @@ export const FIELDS: Field[] = [
       'meter table\'s copy at 0x162F as a fallback.',
   },
   {
-    name: 'grid_power',
-    address: 0x1504,
-    terms: [
-      {address: 0x1504, sign: 1},         // production coming in through the AC coupler
-      {address: 0x200a, sign: 1},         // battery discharging into the bus
-      {address: HOUSE_LOAD_ADDRESS, sign: -1}, // what the house is using
-    ],
+    name: 'grid_import_power',
+    address: 0x2f09,
     kind: 's16',
-    scale: 0.1,
+    scale: 1,
     unit: 'W',
     deviceClass: 'power',
     stateClass: 'measurement',
     plausible: [-15000, 15000],
     description:
-      'Power flowing OUT to the grid (export positive). The balance at the AC bus ' +
-      'is house_load = ac_coupler_power + battery_power - grid_power, so this is ' +
-      'ac_coupler_power + battery_power - house_load. Verified against the vendor ' +
-      'app: while its Grid page read 0.00W this register read 0-9W.',
+      'Power flowing IN from the grid, read straight from the grid meter in the ' +
+      '0x2F00 table. Negative while the site is exporting, which is the sign ' +
+      'convention the vendor app uses on its Grid page.',
   },
   {
-    name: 'grid_import_power',
-    address: 0x162f,
-    terms: [
-      {address: HOUSE_LOAD_ADDRESS, sign: 1},  // what the house is using
-      {address: 0x1504, sign: -1},            // production coming in
-      {address: 0x200a, sign: -1},            // battery charging takes some of it
-    ],
+    name: 'grid_power',
+    address: 0x2f09,
+    terms: [{address: 0x2f09, sign: -1}],
     kind: 's16',
-    scale: 0.1,
+    scale: 1,
     unit: 'W',
     deviceClass: 'power',
     stateClass: 'measurement',
     plausible: [-15000, 15000],
     description:
-      'Power flowing IN from the grid - the opposite sign of grid_power, and the ' +
-      'sign convention the vendor app uses on its Grid page (negative = exporting)',
+      'Power flowing OUT to the grid (export positive). The grid meter\'s own ' +
+      'reading with the sign flipped - a direct measurement, not a balance.',
   },
   {
     name: 'load_daily_energy',
