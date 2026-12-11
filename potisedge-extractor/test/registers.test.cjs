@@ -87,3 +87,18 @@ test('the liveness counter is read on every poll', () => {
     'the free-running counter has to be read so a frozen dongle can be spotted',
   );
 });
+
+test('each grid energy counter is the daily one of its pair', () => {
+  // A daily counter can never be larger than the total it belongs to.  On
+  // 11-12 that is what told the two import counters apart: 0x1307 read 2.95 kWh
+  // and 0x1369 read 12.90 kWh, so 0x1307 is the daily import and 0x1369 the
+  // total - not the other way round.
+  const {FIELDS} = require('../build/src/registers.js');
+  const byName = Object.fromEntries(FIELDS.map((f) => [f.name, f]));
+  const daily = byName.grid_daily_import_energy;
+  const total = byName.grid_total_import_energy;
+  assert.strictEqual(daily.stateClass, 'total', 'a daily counter resets');
+  assert.strictEqual(total.stateClass, 'total_increasing', 'a total never resets');
+  assert.strictEqual(byName.grid_daily_feeder_energy.stateClass, 'total');
+  assert.strictEqual(byName.grid_total_feeder_energy.stateClass, 'total_increasing');
+});

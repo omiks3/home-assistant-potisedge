@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.7
+
+- **The grid import energy counters were the wrong way round.** `0x1369` was
+  published as the daily import and `0x1307` as the total. They are the other
+  way round: on 11-12 `0x1307` read 2.95 kWh and `0x1369` read 12.90 kWh, and a
+  daily counter can never be larger than the total it belongs to.
+
+  So the "imported from grid" figure showed **12.90 kWh** when the day's import
+  was really 2.95 kWh - the total since installation, not today.
+
+  The export counters (`0x1335` daily, `0x1309` total) were right.
+
+  The two counters had been swapped in the first place because on 12-09 the app
+  showed both of them as "1.00kWh" - it truncates to whole kWh - and the
+  truncation hid which was which.
+
 ## 0.2.6
 
 - **A frozen dongle is now spotted.** The dongle caches the inverter's values

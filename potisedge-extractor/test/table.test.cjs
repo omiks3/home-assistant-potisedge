@@ -101,8 +101,8 @@ test('the grid connection has both an import and an export energy counter', () =
   // confirmed against the vendor app's Grid page
   assert.strictEqual(byName.grid_daily_feeder_energy.address, 0x1335);
   assert.strictEqual(byName.grid_total_feeder_energy.address, 0x1309);
-  assert.strictEqual(byName.grid_daily_import_energy.address, 0x1369);
-  assert.strictEqual(byName.grid_total_import_energy.address, 0x1307);
+  assert.strictEqual(byName.grid_daily_import_energy.address, 0x1307);
+  assert.strictEqual(byName.grid_total_import_energy.address, 0x1369);
   for (const name of [
     'grid_daily_feeder_energy',
     'grid_total_feeder_energy',
