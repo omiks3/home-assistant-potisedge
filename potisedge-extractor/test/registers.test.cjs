@@ -78,3 +78,12 @@ test("the meter's power registers are read as unsigned", () => {
   assert.strictEqual(byName.grid_import_power.kind, 's16');
   assert.strictEqual(byName.battery_power.kind, 's16');
 });
+
+test('the liveness counter is read on every poll', () => {
+  const {EXTRA_ADDRESSES, LIVENESS_COUNTER} = require('../build/src/registers.js');
+  assert.strictEqual(LIVENESS_COUNTER, 0x1064);
+  assert.ok(
+    EXTRA_ADDRESSES.includes(LIVENESS_COUNTER),
+    'the free-running counter has to be read so a frozen dongle can be spotted',
+  );
+});

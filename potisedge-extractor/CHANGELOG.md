@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.6
+
+- **A frozen dongle is now spotted.** The dongle caches the inverter's values
+  and serves them; when the link between it and the inverter goes quiet it
+  keeps handing out the same frozen numbers - the reads succeed, but the data
+  is hours old. That is what happened on 11-12: the extractor published the
+  same values for four hours while the log showed perfectly normal, successful
+  polls.
+
+  The inverter's free-running counter (`0x1064`, about a hundred ticks a
+  second) is the liveness probe: it cannot repeat between two polls unless the
+  dongle has stopped refreshing its cache. When it does, everything is
+  published as **unavailable** instead of looking live.
+
 ## 0.2.5
 
 - **The AC couple reading no longer goes negative.** The meter's power register

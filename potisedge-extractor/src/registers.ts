@@ -68,8 +68,25 @@ export const RETIRED_FIELDS = [
   'daily_energy',      // a duplicate of load_daily_energy
 ];
 
+/**
+ * A free-running counter in the inverter's own block.  It ticks about a hundred
+ * times a second, so it is a liveness probe: if it does not move between two
+ * polls the dongle has stopped refreshing its cached values, and everything it
+ * reports is stale.
+ */
+export const LIVENESS_COUNTER = 0x1064;
+
 /** Registers that must be read for any of the fields below. */
-export const EXTRA_ADDRESSES = [0x1300, 0x1500, 0x2000, 0x2006, 0x200A, 0x1005, 0x1350];
+export const EXTRA_ADDRESSES = [
+  LIVENESS_COUNTER,
+  0x1300,
+  0x1500,
+  0x2000,
+  0x2006,
+  0x200a,
+  0x1005,
+  0x1350,
+];
 
 export const FIELDS: Field[] = [
   // --- AC-couple meter (the app's "AC Couple" page) ---------------------

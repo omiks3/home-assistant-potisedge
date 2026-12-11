@@ -96,6 +96,19 @@ moment around each poll. This add-on therefore:
 Do not set the interval below about 5 seconds. If the vendor app matters more than
 the poll rate, raise the interval.
 
+## When the dongle stops talking to the inverter
+
+The dongle caches the inverter's values and serves them from that cache. When
+the link between the dongle and the inverter goes quiet, the dongle keeps
+handing out the same frozen numbers - the reads succeed, so nothing looks
+wrong, but the data is hours old.
+
+The inverter has a free-running counter (`0x1064`) that ticks about a hundred
+times a second. It cannot read the same value twice in a row unless the dongle
+has stopped refreshing its cache, so the extractor uses it as a liveness probe:
+when the values freeze, every entity is published as **unavailable** rather
+than showing a number that looks live.
+
 ## Some registers are magnitudes, not signed numbers
 
 The smart meter's registers hold the **magnitude** of a measurement, in tenths

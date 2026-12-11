@@ -10,6 +10,7 @@ import {ModbusClient, toSigned16} from './modbus';
 import {
   FIELDS,
   EXTRA_ADDRESSES,
+  LIVENESS_COUNTER,
   RETIRED_FIELDS,
   HOUSE_LOAD_ADDRESS,
   HOUSE_LOAD_BACKUP_ADDRESS,
@@ -120,6 +121,15 @@ async function main(): Promise<void> {
   let failures = 0;
   let backoff = 0;
 
+  // Liveness: the dongle caches the inverter's values and serves them, and if
+  // the link between the dongle and the inverter goes quiet it keeps serving
+  // the same frozen numbers - reads succeed, but the data is hours old.  The
+  // inverter's free-running counter shows this: it ticks about a hundred times
+  // a second, so it cannot repeat between two polls unless the dongle has
+  // stopped refreshing.
+  let lastCounter: number | undefined;
+  let frozenPolls = 0;
+
   for (;;) {
     const started = Date.now();
     try {
@@ -138,24 +148,46 @@ async function main(): Promise<void> {
       }
       failures = 0;
       backoff = 0;
-      let published = 0;
-      for (const field of FIELDS) {
-        const value = decodeValue(field, raw);
-        if (value === undefined) {
-          const count = (misses.get(field.name) ?? 0) + 1;
-          misses.set(field.name, count);
-          if (count < 2) continue;
-          publisher.publish(field, undefined);
-          continue;
+
+      // Is the dongle still refreshing its cache?
+      const counter = raw.get(LIVENESS_COUNTER);
+      if (counter !== undefined) {
+        if (lastCounter !== undefined && counter === lastCounter) {
+          frozenPolls++;
+        } else {
+          frozenPolls = 0;
         }
-        misses.set(field.name, 0);
-        publisher.publish(field, value);
-        published++;
+        lastCounter = counter;
       }
-      console.log(
-        `read ${raw.size} registers, published ${published} values ` +
-          `in ${Date.now() - started}ms`,
-      );
+      if (frozenPolls >= 2) {
+        // The dongle is handing out the same values over and over: everything
+        // it reports is stale, so say so rather than publish a number that
+        // looks live.
+        for (const field of FIELDS) publisher.publish(field, undefined);
+        console.log(
+          `the dongle's values have not changed for ${frozenPolls} polls - ` +
+            'publishing unavailable',
+        );
+      } else {
+        let published = 0;
+        for (const field of FIELDS) {
+          const value = decodeValue(field, raw);
+          if (value === undefined) {
+            const count = (misses.get(field.name) ?? 0) + 1;
+            misses.set(field.name, count);
+            if (count < 2) continue;
+            publisher.publish(field, undefined);
+            continue;
+          }
+          misses.set(field.name, 0);
+          publisher.publish(field, value);
+          published++;
+        }
+        console.log(
+          `read ${raw.size} registers, published ${published} values ` +
+            `in ${Date.now() - started}ms`,
+        );
+      }
     } catch (error) {
       failures++;
       // back off when the dongle is unhappy rather than hammering it - a
