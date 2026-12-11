@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.5
+
+- **The AC couple reading no longer goes negative.** The meter's power register
+  holds the magnitude in tenths of a watt, so it runs out of room at 6553.5 W -
+  and reading it as a signed 16 bit number turns every reading above
+  3276.7 W into a negative one. That is what happened: a real production of
+  5084 W was published as **-1469.6 W**.
+
+  The meter's registers are magnitudes and are now read as unsigned. The house
+  load had the same problem (a real 3511 W was published as -3042.6 W).
+
+- **Stale readings are now marked unavailable.** If three polls in a row fail,
+  every entity is published as unavailable instead of keeping the last value on
+  screen - a stale number is worse than no number.
+
 ## 0.2.4
 
 - **The grid power is now measured instead of worked out.** The grid connection's

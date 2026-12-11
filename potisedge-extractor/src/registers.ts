@@ -78,14 +78,19 @@ export const FIELDS: Field[] = [
   {
     name: 'ac_coupler_power',
     address: 0x1504,
-    kind: 's16',
+    // UNSIGNED.  The meter's power register holds the magnitude in tenths of
+    // a watt, so it runs out of room at 6553.5 W - and reading it as a signed
+    // 16 bit number turns every reading above 3276.7 W into a negative one.
+    // That is what the AC couple reading did: -1469.6 W was really 5084 W.
+    kind: 'u16',
     scale: 0.1,
     unit: 'W',
     deviceClass: 'power',
     stateClass: 'measurement',
-    plausible: [-15000, 15000],
+    plausible: [0, 6553],
     description:
-      'AC-couple meter power - the production coming in from the AC-coupled PV inverter',
+      'AC-couple meter power - the production coming in from the AC-coupled PV ' +
+      'inverter. A magnitude, so it never goes below zero',
   },
   {
     name: 'ac_coupler_current',
@@ -150,12 +155,13 @@ export const FIELDS: Field[] = [
   {
     name: 'house_load',
     address: HOUSE_LOAD_ADDRESS,
-    kind: 's16',
+    // UNSIGNED, like the meter's other registers - see ac_coupler_power above.
+    kind: 'u16',
     scale: 0.1,
     unit: 'W',
     deviceClass: 'power',
     stateClass: 'measurement',
-    plausible: [-15000, 15000],
+    plausible: [0, 6553],
     description:
       'House load, measured by the meter\'s own load register (the app shows the ' +
       'same number as "Load L1"). Read from the stable block at 0x130B, with the ' +

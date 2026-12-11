@@ -12,13 +12,13 @@ to the inverter's own communication dongle over Modbus TCP.
 
 | Entity | Unit | Register | Notes |
 |---|---|---|---|
-| `sensor.potisedge_ac_coupler_power` | W | `0x1504` | The AC-couple meter: production coming in from the AC-coupled PV inverter. Signed |
+| `sensor.potisedge_ac_coupler_power` | W | `0x1504` | The AC-couple meter: production coming in from the AC-coupled PV inverter. A magnitude, so never negative |
 | `sensor.potisedge_ac_coupler_current` | A | `0x1502` | **Signed** - negative while exporting |
 | `sensor.potisedge_ac_coupler_voltage` | V | `0x1500` | |
 | `sensor.potisedge_ac_coupler_frequency` | Hz | `0x150F` | |
 | `sensor.potisedge_ac_coupler_daily_energy` | kWh | `0x1511` | |
 | `sensor.potisedge_ac_coupler_total_energy` | kWh | `0x1513` | |
-| `sensor.potisedge_house_load` | W | `0x130B` | The meter's own load register - the same number the app shows as "Load L1". The meter table holds the same value at `0x162F`, which is used as a fallback |
+| `sensor.potisedge_house_load` | W | `0x130B` | The meter's own load register - the same number the app shows as "Load L1". The meter table holds the same value at `0x162F`, which is used as a fallback. A magnitude, so never negative |
 | `sensor.potisedge_grid_power` | W | `0x2F09` | **Export positive**. Read straight from the grid meter in the `0x2F00` table - a direct measurement, not a balance |
 | `sensor.potisedge_grid_import_power` | W | `0x2F09` | The opposite sign - import positive, which is the convention the vendor app's Grid page uses (and the one the grid meter itself uses) |
 | `sensor.potisedge_grid_voltage` | V | `0x1350` | |
@@ -95,6 +95,22 @@ moment around each poll. This add-on therefore:
 
 Do not set the interval below about 5 seconds. If the vendor app matters more than
 the poll rate, raise the interval.
+
+## Some registers are magnitudes, not signed numbers
+
+The smart meter's registers hold the **magnitude** of a measurement, in tenths
+of a watt. That means they run out of room at 6553.5 W, and a signed 16 bit
+read turns every reading above 3276.7 W into a negative number:
+
+```
+real production 5084 W  ->  register 50840  ->  read as signed: -1469.6 W
+```
+
+Both the AC couple power (`0x1504`) and the house load (`0x130B`) are read as
+unsigned, so they cannot go negative.
+
+The inverter's own registers - the battery power (`0x200A`) and the grid
+meter's power (`0x2F09`) - really are signed, and are read that way.
 
 ## The grid power is measured, not worked out
 

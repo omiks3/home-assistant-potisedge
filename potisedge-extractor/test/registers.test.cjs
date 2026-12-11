@@ -63,3 +63,18 @@ test('the retired entities are the ones that are no longer published', () => {
     assert.ok(RETIRED_FIELDS.includes(name), `${name} must be retired`);
   }
 });
+
+test("the meter's power registers are read as unsigned", () => {
+  const {FIELDS} = require('../build/src/registers.js');
+  const byName = Object.fromEntries(FIELDS.map((f) => [f.name, f]));
+  // the meter's registers hold magnitudes in tenths of a watt, so they run out
+  // of room at 6553.5 W; a signed read turns anything above 3276.7 W negative
+  for (const name of ['ac_coupler_power', 'house_load']) {
+    assert.strictEqual(byName[name].kind, 'u16', `${name} must be unsigned`);
+    assert.strictEqual(byName[name].scale, 0.1);
+    assert.deepStrictEqual(byName[name].plausible, [0, 6553]);
+  }
+  // the grid meter and the battery really are signed
+  assert.strictEqual(byName.grid_import_power.kind, 's16');
+  assert.strictEqual(byName.battery_power.kind, 's16');
+});

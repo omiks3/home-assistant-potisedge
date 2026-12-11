@@ -167,6 +167,11 @@ async function main(): Promise<void> {
           error instanceof Error ? error.message : String(error)
         }`,
       );
+      // After a few failures in a row the numbers on screen are stale, and a
+      // stale reading is worse than no reading: say "unavailable" instead.
+      if (failures >= 3) {
+        for (const field of FIELDS) publisher.publish(field, undefined);
+      }
     }
     const wait =
       Math.max(MIN_POLL_INTERVAL_S, config.pollInterval) * 1000 +
