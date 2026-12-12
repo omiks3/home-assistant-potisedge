@@ -1,0 +1,56 @@
+/**
+ * Sanity checks on values the dongle sometimes serves from a stale cache.
+ *
+ * The dongle's meter table comes and goes, and when it answers from a stale
+ * copy it hands out values from hours ago - in Home Assistant that shows up as
+ * a graph that saw-tooths up and down.  A counter cannot move by more than the
+ * inverter can deliver between two polls, a running total never goes down, and
+ * a daily counter only goes down when it resets at midnight.
+ */
+import type {Field} from './registers';
+
+/** The last value seen for each field. */
+const lastValues = new Map<string, number>();
+
+/**
+ * Check a value against the previous one and keep the old value if the new
+ * one cannot be real.
+ */
+export function saneValue(
+  field: Field,
+  value: number,
+  hour: number,
+): number {
+  const rules = field.sanity;
+  if (!rules) return value;
+  const previous = lastValues.get(field.name);
+  if (previous === undefined) {
+    lastValues.set(field.name, value);
+    return value;
+  }
+  const step = value - previous;
+  let allowedDrop = false;
+  if (step < 0) {
+    if (rules.monotonic) {
+      return previous;
+    }
+    if (rules.resetWindow) {
+      const [from, to] = rules.resetWindow;
+      allowedDrop =
+        from <= to
+          ? hour >= from && hour < to
+          : hour >= from || hour < to;
+    }
+  }
+  if (!allowedDrop && Math.abs(step) > rules.maxStep) {
+    // too big to be real - keep the last good value
+    return previous;
+  }
+  lastValues.set(field.name, value);
+  return value;
+}
+
+/** Forget the history, so the next value is taken as it is. */
+export function resetSanity(): void {
+  lastValues.clear();
+}

@@ -36,6 +36,24 @@ export interface Field {
    * quantities are expressed.
    */
   terms?: Array<{address: number; sign: 1 | -1}>;
+  /**
+   * Sanity rules for values the dongle sometimes serves from a stale cache.
+   *
+   * The meter table comes and goes, and when the dongle answers from a stale
+   * copy it hands out values from hours ago - which shows up in Home
+   * Assistant as a graph that saw-tooths up and down.
+   */
+  sanity?: {
+    /** the largest change the value may make between two polls */
+    maxStep: number;
+    /** the value may never go down (it is a running total) */
+    monotonic?: boolean;
+    /**
+     * the local hours in which the value may go down - a daily counter
+     * resets at midnight, and only then
+     */
+    resetWindow?: [number, number];
+  };
   /** extra address needed to work out this field */
   extraAddresses?: number[];
   description?: string;
@@ -155,6 +173,15 @@ export const FIELDS: Field[] = [
     stateClass: 'total',
     plausible: [0, 100000],
     description: 'Energy through the AC-couple meter today. Resets at midnight.',
+    sanity: {
+      // the meter counters cannot move by more than the inverter can deliver
+      // between two polls - 6 kW for two minutes
+      maxStep: 0.2,
+      // a daily counter only goes down when it resets, and that happens at
+      // midnight
+      resetWindow: [21, 3],
+    },
+
   },
   {
     name: 'ac_coupler_total_energy',
@@ -166,6 +193,14 @@ export const FIELDS: Field[] = [
     stateClass: 'total_increasing',
     plausible: [0, 1000000],
     description: 'Total energy through the AC-couple meter',
+    sanity: {
+      // the meter counters cannot move by more than the inverter can deliver
+      // between two polls - 6 kW for two minutes
+      maxStep: 0.2,
+      // a running total never goes down
+      monotonic: true,
+    },
+
   },
 
   // --- site power flow --------------------------------------------------
@@ -222,6 +257,15 @@ export const FIELDS: Field[] = [
     stateClass: 'total',
     plausible: [0, 100000],
     description: 'Energy consumed by the house today. Resets at midnight.',
+    sanity: {
+      // the meter counters cannot move by more than the inverter can deliver
+      // between two polls - 6 kW for two minutes
+      maxStep: 0.2,
+      // a daily counter only goes down when it resets, and that happens at
+      // midnight
+      resetWindow: [21, 3],
+    },
+
   },
   {
     name: 'load_total_energy',
@@ -233,6 +277,14 @@ export const FIELDS: Field[] = [
     stateClass: 'total_increasing',
     plausible: [0, 1000000],
     description: 'Total energy consumed by the house',
+    sanity: {
+      // the meter counters cannot move by more than the inverter can deliver
+      // between two polls - 6 kW for two minutes
+      maxStep: 0.2,
+      // a running total never goes down
+      monotonic: true,
+    },
+
   },
   {
     name: 'grid_daily_feeder_energy',
@@ -246,6 +298,15 @@ export const FIELDS: Field[] = [
     description:
       'Energy fed OUT to the grid today. Resets at midnight. The vendor app ' +
       'shows the same number as "Daily feeder Energy".',
+    sanity: {
+      // the meter counters cannot move by more than the inverter can deliver
+      // between two polls - 6 kW for two minutes
+      maxStep: 0.2,
+      // a daily counter only goes down when it resets, and that happens at
+      // midnight
+      resetWindow: [21, 3],
+    },
+
   },
   {
     name: 'grid_total_feeder_energy',
@@ -259,6 +320,14 @@ export const FIELDS: Field[] = [
     description:
       'Total energy fed OUT to the grid since installation. The vendor app shows ' +
       'the same number as "Total feeder Energy".',
+    sanity: {
+      // the meter counters cannot move by more than the inverter can deliver
+      // between two polls - 6 kW for two minutes
+      maxStep: 0.2,
+      // a running total never goes down
+      monotonic: true,
+    },
+
   },
   {
     name: 'grid_daily_import_energy',
@@ -272,6 +341,15 @@ export const FIELDS: Field[] = [
     description:
       'Energy taken IN from the grid today. Resets at midnight. The vendor app ' +
       'shows the same number as "Daily grid consumption".',
+    sanity: {
+      // the meter counters cannot move by more than the inverter can deliver
+      // between two polls - 6 kW for two minutes
+      maxStep: 0.2,
+      // a daily counter only goes down when it resets, and that happens at
+      // midnight
+      resetWindow: [21, 3],
+    },
+
   },
   {
     name: 'grid_total_import_energy',
@@ -285,6 +363,14 @@ export const FIELDS: Field[] = [
     description:
       'Total energy taken IN from the grid since installation. The vendor app ' +
       'shows the same number as "Total grid consumption".',
+    sanity: {
+      // the meter counters cannot move by more than the inverter can deliver
+      // between two polls - 6 kW for two minutes
+      maxStep: 0.2,
+      // a running total never goes down
+      monotonic: true,
+    },
+
   },
 
   // --- grid voltage / frequency ----------------------------------------
@@ -322,6 +408,13 @@ export const FIELDS: Field[] = [
     stateClass: 'measurement',
     plausible: [0, 100],
     description: 'State of charge',
+    sanity: {
+      // a battery cannot go from 90 % to 0 % between two polls - when the
+      // dongle serves the battery table from a stale cache it does exactly
+      // that
+      maxStep: 20,
+    },
+
   },
   {
     name: 'battery_voltage',
@@ -387,6 +480,15 @@ export const FIELDS: Field[] = [
     stateClass: 'total',
     plausible: [0, 200],
     description: 'Energy charged today',
+    sanity: {
+      // the meter counters cannot move by more than the inverter can deliver
+      // between two polls - 6 kW for two minutes
+      maxStep: 0.2,
+      // a daily counter only goes down when it resets, and that happens at
+      // midnight
+      resetWindow: [21, 3],
+    },
+
   },
   {
     name: 'battery_total_charge_energy',
@@ -398,6 +500,14 @@ export const FIELDS: Field[] = [
     stateClass: 'total_increasing',
     plausible: [0, 200000],
     description: 'Total energy charged',
+    sanity: {
+      // the meter counters cannot move by more than the inverter can deliver
+      // between two polls - 6 kW for two minutes
+      maxStep: 0.2,
+      // a running total never goes down
+      monotonic: true,
+    },
+
   },
   {
     name: 'battery_daily_discharge_energy',
@@ -409,6 +519,15 @@ export const FIELDS: Field[] = [
     stateClass: 'total',
     plausible: [0, 200],
     description: 'Energy discharged today',
+    sanity: {
+      // the meter counters cannot move by more than the inverter can deliver
+      // between two polls - 6 kW for two minutes
+      maxStep: 0.2,
+      // a daily counter only goes down when it resets, and that happens at
+      // midnight
+      resetWindow: [21, 3],
+    },
+
   },
   {
     name: 'battery_total_discharge_energy',
@@ -420,6 +539,14 @@ export const FIELDS: Field[] = [
     stateClass: 'total_increasing',
     plausible: [0, 200000],
     description: 'Total energy discharged',
+    sanity: {
+      // the meter counters cannot move by more than the inverter can deliver
+      // between two polls - 6 kW for two minutes
+      maxStep: 0.2,
+      // a running total never goes down
+      monotonic: true,
+    },
+
   },
   {
     name: 'battery_charge_limit_voltage',

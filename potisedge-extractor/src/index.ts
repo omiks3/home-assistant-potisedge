@@ -7,6 +7,7 @@
  * registers it needs and disconnects again.
  */
 import {ModbusClient, toSigned16} from './modbus';
+import {saneValue} from './sanity';
 import {
   FIELDS,
   EXTRA_ADDRESSES,
@@ -148,6 +149,9 @@ async function main(): Promise<void> {
       }
       failures = 0;
       backoff = 0;
+      // The local hour, used to tell a daily counter's midnight reset from a
+      // stale reading.
+      const hour = new Date().getHours();
 
       // Is the dongle still refreshing its cache?
       const counter = raw.get(LIVENESS_COUNTER);
@@ -180,7 +184,7 @@ async function main(): Promise<void> {
             continue;
           }
           misses.set(field.name, 0);
-          publisher.publish(field, value);
+          publisher.publish(field, saneValue(field, value, hour));
           published++;
         }
         console.log(

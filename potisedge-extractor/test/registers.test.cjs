@@ -106,3 +106,25 @@ test('each grid energy counter is the daily one of its pair', () => {
   assert.strictEqual(byName.grid_daily_feeder_energy.stateClass, 'total');
   assert.strictEqual(byName.grid_total_feeder_energy.stateClass, 'total_increasing');
 });
+
+test('readings that cannot be real are kept out', () => {
+  const {FIELDS} = require('../build/src/registers.js');
+  const {saneValue} = require('../build/src/sanity.js');
+  const byName = Object.fromEntries(FIELDS.map((f) => [f.name, f]));
+  const daily = byName.grid_daily_import_energy;
+  const total = byName.grid_total_import_energy;
+  const soc = byName.battery_soc;
+
+  // a counter cannot jump by 12 kWh between two polls
+  assert.strictEqual(saneValue(daily, 1, 12), 1);
+  assert.strictEqual(saneValue(daily, 13, 12), 1, 'the 12 kWh spike is kept out');
+  // a running total never goes down
+  assert.strictEqual(saneValue(total, 5, 12), 5);
+  assert.strictEqual(saneValue(total, 4, 12), 5, 'a total cannot go down');
+  // a daily counter resets at midnight, and only then
+  assert.strictEqual(saneValue(daily, 0.2, 23), 0.2, 'the midnight reset is allowed');
+  assert.strictEqual(saneValue(daily, 0.2, 12), 0.2, 'the reset value is kept');
+  // a battery cannot go from 90 % to 0 % between two polls
+  assert.strictEqual(saneValue(soc, 90, 12), 90);
+  assert.strictEqual(saneValue(soc, 0, 12), 90, 'the stale zero is kept out');
+});

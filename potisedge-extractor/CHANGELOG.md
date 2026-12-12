@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.9
+
+- **Cleaned up the graphs.** The dongle's meter table comes and goes, and when
+  it answers from a stale copy it hands out values from hours ago. In Home
+  Assistant that showed up as the grid energy counters saw-toothing up and
+  down between 1 and 13 kWh, and the battery's state of charge dropping to 0 %
+  and jumping back.
+
+  Readings are now checked against the previous one before they are published:
+
+  * a counter cannot move by more than the inverter can deliver between two
+    polls, so a jump of 12 kWh is kept out,
+  * a running total never goes down,
+  * a daily counter only goes down when it resets, and that happens at
+    midnight,
+  * and the state of charge cannot fall 90 % to 0 % between two polls.
+
+  A reading that cannot be real is discarded and the last good value is kept,
+  so the graphs are clean instead of spiky.
+
 ## 0.2.8
 
 - **Put the grid import energy counters back.** v0.2.7 swapped them, and that

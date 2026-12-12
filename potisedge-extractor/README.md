@@ -96,6 +96,25 @@ moment around each poll. This add-on therefore:
 Do not set the interval below about 5 seconds. If the vendor app matters more than
 the poll rate, raise the interval.
 
+## Clean readings
+
+The dongle's meter table comes and goes, and when it answers from a stale copy
+it hands out values from hours ago.  In Home Assistant that showed up as the
+grid energy counters saw-toothing up and down between 1 and 13 kWh, and the
+battery's state of charge dropping to 0 % and jumping back.
+
+Every reading is therefore checked against the previous one before it is
+published:
+
+* a counter cannot move by more than the inverter can deliver between two
+  polls, so a jump of 12 kWh is kept out,
+* a running total never goes down,
+* a daily counter only goes down when it resets, and that happens at midnight,
+* and the state of charge cannot fall from 90 % to 0 % between two polls.
+
+A reading that cannot be real is discarded and the last good value is kept, so
+the graphs come out clean instead of spiky.
+
 ## When the dongle stops talking to the inverter
 
 The dongle caches the inverter's values and serves them from that cache. When
