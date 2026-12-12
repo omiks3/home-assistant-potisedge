@@ -262,7 +262,7 @@ export const FIELDS: Field[] = [
   },
   {
     name: 'grid_daily_import_energy',
-    address: 0x1307,
+    address: 0x1369,
     kind: 'u16',
     scale: 0.01,
     unit: 'kWh',
@@ -275,7 +275,7 @@ export const FIELDS: Field[] = [
   },
   {
     name: 'grid_total_import_energy',
-    address: 0x1369,
+    address: 0x1307,
     kind: 'u16',
     scale: 0.01,
     unit: 'kWh',

@@ -89,10 +89,14 @@ test('the liveness counter is read on every poll', () => {
 });
 
 test('each grid energy counter is the daily one of its pair', () => {
-  // A daily counter can never be larger than the total it belongs to.  On
-  // 11-12 that is what told the two import counters apart: 0x1307 read 2.95 kWh
-  // and 0x1369 read 12.90 kWh, so 0x1307 is the daily import and 0x1369 the
-  // total - not the other way round.
+  // The vendor app's Grid page settles this: on 13-12 at 05:10 it showed
+  // "Total feeder Energy 55kWh", "Total grid consumption 4kWh" and both daily
+  // figures at 0.  The registers at that moment were 0x1309 = 55.19 kWh,
+  // 0x1307 = 4.30 kWh, 0x1335 = 0.19 kWh and 0x1369 = 0.91 kWh.
+  //
+  // Note that the meter's *totals* are not a safe guide: they get reset when
+  // the meter is re-registered, so a daily counter can read higher than the
+  // total it belongs to.
   const {FIELDS} = require('../build/src/registers.js');
   const byName = Object.fromEntries(FIELDS.map((f) => [f.name, f]));
   const daily = byName.grid_daily_import_energy;

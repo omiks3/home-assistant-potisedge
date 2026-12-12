@@ -1,22 +1,35 @@
 # Changelog
 
+## 0.2.8
+
+- **Put the grid import energy counters back.** v0.2.7 swapped them, and that
+  swap was wrong - it was my own mistake being "fixed".
+
+  The vendor app's Grid page settles it. On 13-12 at 05:10 it showed:
+
+  ```
+  Daily feeder Energy        0 kWh     Total feeder Energy     55 kWh
+  Daily grid consumption     0 kWh     Total grid consumption  4 kWh
+  ```
+
+  and the registers at that moment were:
+
+  ```
+  0x1335 =  0.19 kWh   0x1309 = 55.19 kWh
+  0x1369 =  0.91 kWh   0x1307 =  4.30 kWh
+  ```
+
+  so `0x1335` is the daily export, `0x1309` the total export, `0x1369` the
+  daily import and `0x1307` the total import - which is what the add-on
+  published before v0.2.7.
+
+  What sent me wrong was a rule that looked safe but is not: a daily counter
+  can never be larger than the total it belongs to. That is true of the
+  counters, but the meter's **totals are reset when the meter is
+  re-registered**, and on 11-12 the total import read 2.95 kWh while that
+  day's import read 12.90 kWh.
+
 ## 0.2.7
-
-- **The grid import energy counters were the wrong way round.** `0x1369` was
-  published as the daily import and `0x1307` as the total. They are the other
-  way round: on 11-12 `0x1307` read 2.95 kWh and `0x1369` read 12.90 kWh, and a
-  daily counter can never be larger than the total it belongs to.
-
-  So the "imported from grid" figure showed **12.90 kWh** when the day's import
-  was really 2.95 kWh - the total since installation, not today.
-
-  The export counters (`0x1335` daily, `0x1309` total) were right.
-
-  The two counters had been swapped in the first place because on 12-09 the app
-  showed both of them as "1.00kWh" - it truncates to whole kWh - and the
-  truncation hid which was which.
-
-## 0.2.6
 
 - **A frozen dongle is now spotted.** The dongle caches the inverter's values
   and serves them; when the link between it and the inverter goes quiet it
