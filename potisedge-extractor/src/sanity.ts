@@ -42,6 +42,12 @@ export function saneValue(
           : hour >= from || hour < to;
     }
   }
+  if (rules.minValue !== undefined && value < rules.minValue) {
+    // an amount of energy is never negative - the dongle works the daily
+    // counters out by subtracting a snapshot taken at midnight, so a stale
+    // reading of the total can make the daily one go negative
+    return previous;
+  }
   if (!allowedDrop && Math.abs(step) > rules.maxStep) {
     // too big to be real - keep the last good value
     return previous;

@@ -46,6 +46,8 @@ export interface Field {
   sanity?: {
     /** the largest change the value may make between two polls */
     maxStep: number;
+    /** the value may not be below this - it is an amount of energy */
+    minValue?: number;
     /** the value may never go down (it is a running total) */
     monotonic?: boolean;
     /**
@@ -177,6 +179,8 @@ export const FIELDS: Field[] = [
       // the meter counters cannot move by more than the inverter can deliver
       // between two polls - 6 kW for two minutes
       maxStep: 0.2,
+      // an amount of energy is never negative
+      minValue: 0,
       // a daily counter only goes down when it resets, and that happens at
       // midnight
       resetWindow: [21, 3],
@@ -197,6 +201,8 @@ export const FIELDS: Field[] = [
       // the meter counters cannot move by more than the inverter can deliver
       // between two polls - 6 kW for two minutes
       maxStep: 0.2,
+      // an amount of energy is never negative
+      minValue: 0,
       // a running total never goes down
       monotonic: true,
     },
@@ -261,6 +267,8 @@ export const FIELDS: Field[] = [
       // the meter counters cannot move by more than the inverter can deliver
       // between two polls - 6 kW for two minutes
       maxStep: 0.2,
+      // an amount of energy is never negative
+      minValue: 0,
       // a daily counter only goes down when it resets, and that happens at
       // midnight
       resetWindow: [21, 3],
@@ -281,6 +289,8 @@ export const FIELDS: Field[] = [
       // the meter counters cannot move by more than the inverter can deliver
       // between two polls - 6 kW for two minutes
       maxStep: 0.2,
+      // an amount of energy is never negative
+      minValue: 0,
       // a running total never goes down
       monotonic: true,
     },
@@ -302,6 +312,8 @@ export const FIELDS: Field[] = [
       // the meter counters cannot move by more than the inverter can deliver
       // between two polls - 6 kW for two minutes
       maxStep: 0.2,
+      // an amount of energy is never negative
+      minValue: 0,
       // a daily counter only goes down when it resets, and that happens at
       // midnight
       resetWindow: [21, 3],
@@ -324,6 +336,8 @@ export const FIELDS: Field[] = [
       // the meter counters cannot move by more than the inverter can deliver
       // between two polls - 6 kW for two minutes
       maxStep: 0.2,
+      // an amount of energy is never negative
+      minValue: 0,
       // a running total never goes down
       monotonic: true,
     },
@@ -345,6 +359,8 @@ export const FIELDS: Field[] = [
       // the meter counters cannot move by more than the inverter can deliver
       // between two polls - 6 kW for two minutes
       maxStep: 0.2,
+      // an amount of energy is never negative
+      minValue: 0,
       // a daily counter only goes down when it resets, and that happens at
       // midnight
       resetWindow: [21, 3],
@@ -367,6 +383,8 @@ export const FIELDS: Field[] = [
       // the meter counters cannot move by more than the inverter can deliver
       // between two polls - 6 kW for two minutes
       maxStep: 0.2,
+      // an amount of energy is never negative
+      minValue: 0,
       // a running total never goes down
       monotonic: true,
     },
@@ -484,6 +502,8 @@ export const FIELDS: Field[] = [
       // the meter counters cannot move by more than the inverter can deliver
       // between two polls - 6 kW for two minutes
       maxStep: 0.2,
+      // an amount of energy is never negative
+      minValue: 0,
       // a daily counter only goes down when it resets, and that happens at
       // midnight
       resetWindow: [21, 3],
@@ -504,6 +524,8 @@ export const FIELDS: Field[] = [
       // the meter counters cannot move by more than the inverter can deliver
       // between two polls - 6 kW for two minutes
       maxStep: 0.2,
+      // an amount of energy is never negative
+      minValue: 0,
       // a running total never goes down
       monotonic: true,
     },
@@ -523,6 +545,8 @@ export const FIELDS: Field[] = [
       // the meter counters cannot move by more than the inverter can deliver
       // between two polls - 6 kW for two minutes
       maxStep: 0.2,
+      // an amount of energy is never negative
+      minValue: 0,
       // a daily counter only goes down when it resets, and that happens at
       // midnight
       resetWindow: [21, 3],
@@ -543,6 +567,8 @@ export const FIELDS: Field[] = [
       // the meter counters cannot move by more than the inverter can deliver
       // between two polls - 6 kW for two minutes
       maxStep: 0.2,
+      // an amount of energy is never negative
+      minValue: 0,
       // a running total never goes down
       monotonic: true,
     },

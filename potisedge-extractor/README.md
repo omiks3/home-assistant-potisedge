@@ -110,6 +110,7 @@ published:
   polls, so a jump of 12 kWh is kept out,
 * a running total never goes down,
 * a daily counter only goes down when it resets, and that happens at midnight,
+* an amount of energy is never negative,
 * and the state of charge cannot fall from 90 % to 0 % between two polls.
 
 A reading that cannot be real is discarded and the last good value is kept, so

@@ -128,3 +128,15 @@ test('readings that cannot be real are kept out', () => {
   assert.strictEqual(saneValue(soc, 90, 12), 90);
   assert.strictEqual(saneValue(soc, 0, 12), 90, 'the stale zero is kept out');
 });
+
+test('a negative amount of energy is kept out', () => {
+  const {FIELDS} = require('../build/src/registers.js');
+  const {saneValue} = require('../build/src/sanity.js');
+  const byName = Object.fromEntries(FIELDS.map((f) => [f.name, f]));
+  // a field of its own, so it does not share its history with the test above
+  const daily = byName.grid_daily_feeder_energy;
+  // the dongle works the daily counters out by subtracting a snapshot taken at
+  // midnight, so a stale reading of the total can make the daily one negative
+  assert.strictEqual(saneValue(daily, 2, 12), 2);
+  assert.strictEqual(saneValue(daily, -1.5, 12), 2, 'a negative daily is kept out');
+});

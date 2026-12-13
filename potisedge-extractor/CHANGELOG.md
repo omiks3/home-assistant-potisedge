@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.10
+
+- **A negative amount of energy is kept out.** The daily counters are worked out
+  by the dongle by subtracting a snapshot it took at midnight, so a stale reading
+  of the meter's total can make the daily figure go negative. That is now
+  discarded like any other reading that cannot be real.
+
 ## 0.2.9
 
 - **Cleaned up the graphs.** The dongle's meter table comes and goes, and when
