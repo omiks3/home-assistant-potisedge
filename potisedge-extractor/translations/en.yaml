@@ -42,5 +42,12 @@ configuration:
   device_name:
     name: Device name
     description: Name shown for the device in Home Assistant.
+  timezone:
+    name: Time zone
+    description: >-
+      The time zone the house is in, for example Australia/Melbourne. The daily
+      counters roll over at midnight there, and the add-on runs in a container
+      that has no idea what time it is, so set this. Leave it empty to use the
+      container's own time.
 network:
   192.168.20.0/24: The inverter communication dongle must be reachable from Home Assistant.

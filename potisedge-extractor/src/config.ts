@@ -37,6 +37,12 @@ export interface Config {
    * the container's own time is used.
    */
   timezone?: string;
+  /**
+   * The supervisor's token, given to the add-on when `homeassistant_api` is
+   * set in config.yaml.  It is used once, to ask Home Assistant what time
+   * zone the house is in.
+   */
+  supervisorToken?: string;
 }
 
 interface AddonOptions {
@@ -170,5 +176,6 @@ export function loadConfig(): Config {
       (pick('device_name', 'DEVICE_NAME') as string | undefined) ??
       'PotisEdge IPS-6K-L120-S',
     timezone: pick('timezone', 'POTISEDGE_TIMEZONE') as string | undefined,
+    supervisorToken: env.SUPERVISOR_TOKEN,
   };
 }

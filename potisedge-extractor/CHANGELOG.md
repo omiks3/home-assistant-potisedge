@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.4
+
+- **The time zone is worked out by itself.** The add-on runs in a container,
+  which is on UTC, while the house is on AEDT - and the daily counters roll
+  over at the house's midnight. Home Assistant is now asked what time zone it
+  is configured for, through the supervisor's API, so the roll-over happens at
+  the right time without anyone having to fill a field in. The `timezone`
+  option is still there, and still wins when it is set.
+
+- The add-on now asks for the `homeassistant_api` permission, which is what
+  lets it make that one read-only call.
+
 ## 0.3.3
 
 - The log now says what the day's counters are on every poll, and says so

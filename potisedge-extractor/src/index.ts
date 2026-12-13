@@ -10,6 +10,7 @@ import {ModbusClient, toSigned16} from './modbus';
 import {resetSanity, restoreSanity, saneValue, sanityHistory} from './sanity';
 import {loadState, saveState} from './state';
 import {localTime} from './clock';
+import {fetchHomeAssistantTimeZone} from './hass';
 import {dailyValue, newDailyState} from './daily';
 import {
   FIELDS,
@@ -88,6 +89,26 @@ async function main(): Promise<void> {
   console.log(
     `dongle ${config.host}:${config.port}, mqtt ${redactUrl(config.mqttUrl)}, ` +
       `poll every ${config.pollInterval}s`,
+  );
+
+  // The time zone the house is in.  The user can set it in the add-on's
+  // options; if they have not, Home Assistant is asked what it is, because the
+  // container has no idea and the daily counters roll over at the house's
+  // midnight.
+  let timeZone = config.timezone;
+  if (!timeZone && config.supervisorToken) {
+    for (let attempt = 0; attempt < 3 && !timeZone; attempt++) {
+      timeZone = await fetchHomeAssistantTimeZone(config.supervisorToken);
+      if (!timeZone) {
+        // Home Assistant may not be up yet - wait a moment and try again
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+      }
+    }
+  }
+  console.log(
+    timeZone
+      ? `the house is in ${timeZone}`
+      : 'no time zone given - using the container\'s own time',
   );
 
   const modbus = new ModbusClient({
@@ -177,7 +198,7 @@ async function main(): Promise<void> {
       // The local time of the house.  The hour tells the checks when a daily
       // counter is allowed to go down, and the date tells us when a new day
       // has started.
-      const now = localTime(config.timezone);
+      const now = localTime(timeZone);
 
       // Is the dongle still refreshing its cache?
       const counter = raw.get(LIVENESS_COUNTER);
