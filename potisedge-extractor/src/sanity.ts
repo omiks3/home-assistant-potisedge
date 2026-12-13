@@ -75,3 +75,16 @@ export function resetSanity(fieldName?: string): void {
   }
   lastValues.delete(fieldName);
 }
+
+/** The last good value of every field, so it can be saved and restored. */
+export function sanityHistory(): Record<string, number> {
+  return Object.fromEntries(lastValues);
+}
+
+/** Put the history back, so the checks keep working across a restart. */
+export function restoreSanity(values: Record<string, number>): void {
+  lastValues.clear();
+  for (const [name, value] of Object.entries(values)) {
+    lastValues.set(name, value);
+  }
+}

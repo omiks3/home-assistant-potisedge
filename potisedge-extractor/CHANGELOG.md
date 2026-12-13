@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.1
+
+- **The daily counters survive a restart.** The snapshot of each total is now
+  kept on disk (in the add-on's `/data` directory), so restarting or updating
+  the add-on no longer resets every daily counter to zero until the next
+  midnight. The last good value of each field is kept there too, so the checks
+  that keep out stale readings keep working across a restart.
+
+- **The day roll-over is noticed without a clock.** A daily counter that jumps
+  and lands on its total has just been reset - that is the moment to take the
+  snapshot. It works whichever way the jump goes: a healthy daily counter jumps
+  up to the total at midnight, and one that has gone bad jumps back down to it.
+  The add-on's container timezone no longer matters.
+
 ## 0.3.0
 
 - **The daily counters are worked out here, not read from the dongle.** The

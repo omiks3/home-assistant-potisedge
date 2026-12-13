@@ -7,7 +7,8 @@
  * registers it needs and disconnects again.
  */
 import {ModbusClient, toSigned16} from './modbus';
-import {resetSanity, saneValue} from './sanity';
+import {resetSanity, restoreSanity, saneValue, sanityHistory} from './sanity';
+import {loadState, saveState} from './state';
 import {
   FIELDS,
   EXTRA_ADDRESSES,
@@ -132,10 +133,14 @@ async function main(): Promise<void> {
   let frozenPolls = 0;
 
   // Our own snapshot of each total, taken when the dongle's daily counter for
-  // the same quantity resets, and the last raw value of those counters.
-  const dailySnapshots = new Map<string, number>();
-  const lastRawDaily = new Map<string, number>();
-  const lastSnapshotHour = new Map<string, number>();
+  // the same quantity resets, and the last raw value of those counters.  All of
+  // it is kept on disk, so that restarting the add-on does not reset the daily
+  // counters to zero.
+  const stored = loadState();
+  const dailySnapshots = new Map(Object.entries(stored.snapshots));
+  const lastRawDaily = new Map(Object.entries(stored.rawDailies));
+  const lastSnapshotHour = new Map(Object.entries(stored.hours));
+  restoreSanity(stored.values);
 
   for (;;) {
     const started = Date.now();
@@ -199,11 +204,27 @@ async function main(): Promise<void> {
           const rawDaily = raw.get(field.address);
           const previous = lastRawDaily.get(field.name);
           if (rawDaily !== undefined) {
-            const dropped =
-              previous !== undefined && rawDaily < previous * 0.5;
-            if (dropped || (hour === 0 && lastSnapshotHour.get(field.name) !== 0)) {
-              // the daily counter has just reset - that is the moment to take
-              // our own snapshot of the total
+            // A daily counter that jumps and then lands on its total has just
+            // been reset - that is the moment to take our own snapshot.  This
+            // works whichever way round the jump goes: a healthy daily counter
+            // jumps up to the total at midnight, and one that has gone bad
+            // jumps back down to it.  It needs no clock, so it does not matter
+            // what timezone the add-on's container is in.
+            const jumped =
+              previous !== undefined &&
+              Math.abs(rawDaily - previous) > previous * 0.5;
+            const landedOnTotal =
+              Math.abs(rawDaily * field.scale - total) < total * 0.02;
+            if (jumped && landedOnTotal) {
+              dailySnapshots.set(field.name, total);
+              lastSnapshotHour.set(field.name, hour);
+              resetSanity(field.name);
+            } else if (
+              hour === 0 &&
+              lastSnapshotHour.get(field.name) !== 0 &&
+              dailySnapshots.has(field.name)
+            ) {
+              // the counter did not move at all - fall back on the clock
               dailySnapshots.set(field.name, total);
               lastSnapshotHour.set(field.name, hour);
               resetSanity(field.name);
@@ -252,6 +273,12 @@ async function main(): Promise<void> {
             `in ${Date.now() - started}ms`,
         );
       }
+      saveState({
+        snapshots: Object.fromEntries(dailySnapshots),
+        values: sanityHistory(),
+        rawDailies: Object.fromEntries(lastRawDaily),
+        hours: Object.fromEntries(lastSnapshotHour),
+      });
     } catch (error) {
       failures++;
       // back off when the dongle is unhappy rather than hammering it - a

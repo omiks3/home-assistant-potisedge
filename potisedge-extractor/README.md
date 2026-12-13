@@ -96,6 +96,21 @@ moment around each poll. This add-on therefore:
 Do not set the interval below about 5 seconds. If the vendor app matters more than
 the poll rate, raise the interval.
 
+## The daily counters are worked out here
+
+The dongle derives its daily counters from the meter's total minus a snapshot
+it took at midnight, and that snapshot does not always survive the night: its
+daily import once read 8.63 kWh for a day in which 0.9 kWh was imported.
+
+The meter's **totals** are solid - they match the vendor app exactly - so the
+extractor takes its own snapshot of each total when the day rolls over and
+works the daily out from it, which is what the app does with the cloud's own
+record. The snapshot is kept in the add-on's `/data` directory, so restarting
+the add-on does not throw the daily counters away.
+
+The day roll-over is noticed without a clock: a daily counter that jumps and
+lands on its total has just been reset.
+
 ## Clean readings
 
 The dongle's meter table comes and goes, and when it answers from a stale copy
