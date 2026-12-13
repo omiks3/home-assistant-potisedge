@@ -15,15 +15,32 @@ const lastValues = new Map<string, number>();
 /**
  * Check a value against the previous one and keep the old value if the new
  * one cannot be real.
+ *
+ * Returns undefined when there is no value worth publishing at all.
  */
 export function saneValue(
   field: Field,
   value: number,
   hour: number,
-): number {
+  others: Map<string, number>,
+): number | undefined {
   const rules = field.sanity;
   if (!rules) return value;
   const previous = lastValues.get(field.name);
+
+  if (rules.maxOf !== undefined) {
+    // a daily counter can never be larger than the total it belongs to
+    const total = others.get(rules.maxOf);
+    if (total !== undefined && value > total) {
+      return previous;
+    }
+  }
+  if (rules.minValue !== undefined && value < rules.minValue) {
+    // an amount of energy is never negative - the dongle works the daily
+    // counters out by subtracting a snapshot taken at midnight, so a stale
+    // reading of the total can make the daily one go negative
+    return previous;
+  }
   if (previous === undefined) {
     lastValues.set(field.name, value);
     return value;
@@ -41,12 +58,6 @@ export function saneValue(
           ? hour >= from && hour < to
           : hour >= from || hour < to;
     }
-  }
-  if (rules.minValue !== undefined && value < rules.minValue) {
-    // an amount of energy is never negative - the dongle works the daily
-    // counters out by subtracting a snapshot taken at midnight, so a stale
-    // reading of the total can make the daily one go negative
-    return previous;
   }
   if (!allowedDrop && Math.abs(step) > rules.maxStep) {
     // too big to be real - keep the last good value

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.11
+
+- **A daily counter may not be more than the total it belongs to.** The dongle
+  works the daily counters out by subtracting a snapshot it took at midnight, so
+  a stale reading of the meter's total makes the daily figure jump - on
+  13-12 the daily import read 8.51 kWh while its total read 5.09 kWh. That is
+  now kept out, and the entity reports "unavailable" until the meter gives a
+  reading that makes sense again.
+
 ## 0.2.10
 
 - **A negative amount of energy is kept out.** The daily counters are worked out

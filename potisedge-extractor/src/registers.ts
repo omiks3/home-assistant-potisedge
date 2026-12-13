@@ -48,6 +48,11 @@ export interface Field {
     maxStep: number;
     /** the value may not be below this - it is an amount of energy */
     minValue?: number;
+    /**
+     * the value may not be larger than the value of this other field - a
+     * daily counter can never be more than the total it belongs to
+     */
+    maxOf?: string;
     /** the value may never go down (it is a running total) */
     monotonic?: boolean;
     /**
@@ -184,8 +189,8 @@ export const FIELDS: Field[] = [
       // a daily counter only goes down when it resets, and that happens at
       // midnight
       resetWindow: [21, 3],
+      maxOf: 'ac_coupler_total_energy',
     },
-
   },
   {
     name: 'ac_coupler_total_energy',
@@ -272,8 +277,8 @@ export const FIELDS: Field[] = [
       // a daily counter only goes down when it resets, and that happens at
       // midnight
       resetWindow: [21, 3],
+      maxOf: 'load_total_energy',
     },
-
   },
   {
     name: 'load_total_energy',
@@ -317,8 +322,8 @@ export const FIELDS: Field[] = [
       // a daily counter only goes down when it resets, and that happens at
       // midnight
       resetWindow: [21, 3],
+      maxOf: 'grid_total_feeder_energy',
     },
-
   },
   {
     name: 'grid_total_feeder_energy',
@@ -364,8 +369,8 @@ export const FIELDS: Field[] = [
       // a daily counter only goes down when it resets, and that happens at
       // midnight
       resetWindow: [21, 3],
+      maxOf: 'grid_total_import_energy',
     },
-
   },
   {
     name: 'grid_total_import_energy',
@@ -507,8 +512,8 @@ export const FIELDS: Field[] = [
       // a daily counter only goes down when it resets, and that happens at
       // midnight
       resetWindow: [21, 3],
+      maxOf: 'battery_total_charge_energy',
     },
-
   },
   {
     name: 'battery_total_charge_energy',
@@ -550,8 +555,8 @@ export const FIELDS: Field[] = [
       // a daily counter only goes down when it resets, and that happens at
       // midnight
       resetWindow: [21, 3],
+      maxOf: 'battery_total_discharge_energy',
     },
-
   },
   {
     name: 'battery_total_discharge_energy',

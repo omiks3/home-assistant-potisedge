@@ -173,6 +173,13 @@ async function main(): Promise<void> {
             'publishing unavailable',
         );
       } else {
+        // decode everything first, so the checks can compare a daily counter
+        // with the total it belongs to
+        const decoded = new Map<string, number>();
+        for (const field of FIELDS) {
+          const value = decodeValue(field, raw);
+          if (value !== undefined) decoded.set(field.name, value);
+        }
         let published = 0;
         for (const field of FIELDS) {
           const value = decodeValue(field, raw);
@@ -183,8 +190,14 @@ async function main(): Promise<void> {
             publisher.publish(field, undefined);
             continue;
           }
+          const sane = saneValue(field, value, hour, decoded);
+          if (sane === undefined) {
+            // nothing worth publishing this time
+            publisher.publish(field, undefined);
+            continue;
+          }
           misses.set(field.name, 0);
-          publisher.publish(field, saneValue(field, value, hour));
+          publisher.publish(field, sane);
           published++;
         }
         console.log(

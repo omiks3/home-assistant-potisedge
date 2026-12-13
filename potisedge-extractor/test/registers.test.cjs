@@ -111,22 +111,39 @@ test('readings that cannot be real are kept out', () => {
   const {FIELDS} = require('../build/src/registers.js');
   const {saneValue} = require('../build/src/sanity.js');
   const byName = Object.fromEntries(FIELDS.map((f) => [f.name, f]));
-  const daily = byName.grid_daily_import_energy;
-  const total = byName.grid_total_import_energy;
+  const none = new Map();
+  const daily = byName.grid_daily_feeder_energy;
+  const total = byName.grid_total_feeder_energy;
   const soc = byName.battery_soc;
 
   // a counter cannot jump by 12 kWh between two polls
-  assert.strictEqual(saneValue(daily, 1, 12), 1);
-  assert.strictEqual(saneValue(daily, 13, 12), 1, 'the 12 kWh spike is kept out');
+  assert.strictEqual(saneValue(daily, 1, 12, none), 1);
+  assert.strictEqual(saneValue(daily, 13, 12, none), 1, 'the 12 kWh spike is kept out');
   // a running total never goes down
-  assert.strictEqual(saneValue(total, 5, 12), 5);
-  assert.strictEqual(saneValue(total, 4, 12), 5, 'a total cannot go down');
+  assert.strictEqual(saneValue(total, 5, 12, none), 5);
+  assert.strictEqual(saneValue(total, 4, 12, none), 5, 'a total cannot go down');
   // a daily counter resets at midnight, and only then
-  assert.strictEqual(saneValue(daily, 0.2, 23), 0.2, 'the midnight reset is allowed');
-  assert.strictEqual(saneValue(daily, 0.2, 12), 0.2, 'the reset value is kept');
+  assert.strictEqual(saneValue(daily, 0.2, 23, none), 0.2, 'the midnight reset is allowed');
+  assert.strictEqual(saneValue(daily, 0.2, 12, none), 0.2, 'the reset value is kept');
   // a battery cannot go from 90 % to 0 % between two polls
-  assert.strictEqual(saneValue(soc, 90, 12), 90);
-  assert.strictEqual(saneValue(soc, 0, 12), 90, 'the stale zero is kept out');
+  assert.strictEqual(saneValue(soc, 90, 12, none), 90);
+  assert.strictEqual(saneValue(soc, 0, 12, none), 90, 'the stale zero is kept out');
+});
+
+test('a daily counter may not be more than the total it belongs to', () => {
+  const {FIELDS} = require('../build/src/registers.js');
+  const {saneValue} = require('../build/src/sanity.js');
+  const byName = Object.fromEntries(FIELDS.map((f) => [f.name, f]));
+  const daily = byName.grid_daily_import_energy;
+  const total = byName.grid_total_import_energy;
+  // the meter served a stale total, so the daily it derives from it is too big
+  const others = new Map([[total.name, 5.09]]);
+  assert.strictEqual(saneValue(daily, 1, 12, others), 1);
+  assert.strictEqual(
+    saneValue(daily, 8.51, 12, others),
+    1,
+    'a daily bigger than its total is kept out',
+  );
 });
 
 test('a negative amount of energy is kept out', () => {
@@ -134,9 +151,10 @@ test('a negative amount of energy is kept out', () => {
   const {saneValue} = require('../build/src/sanity.js');
   const byName = Object.fromEntries(FIELDS.map((f) => [f.name, f]));
   // a field of its own, so it does not share its history with the test above
-  const daily = byName.grid_daily_feeder_energy;
+  const daily = byName.load_daily_energy;
+  const none = new Map();
   // the dongle works the daily counters out by subtracting a snapshot taken at
   // midnight, so a stale reading of the total can make the daily one negative
-  assert.strictEqual(saneValue(daily, 2, 12), 2);
-  assert.strictEqual(saneValue(daily, -1.5, 12), 2, 'a negative daily is kept out');
+  assert.strictEqual(saneValue(daily, 2, 12, none), 2);
+  assert.strictEqual(saneValue(daily, -1.5, 12, none), 2, 'a negative daily is kept out');
 });
