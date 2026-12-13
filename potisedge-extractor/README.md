@@ -70,6 +70,7 @@ to the inverter's own communication dongle over Modbus TCP.
 | `potisedge_host` | IP address of the communication dongle, e.g. `192.168.20.15` |
 | `mqtt_url` | The broker, e.g. `mqtt://192.168.20.19:1883`. Leave empty to use the Mosquitto add-on (`mqtt://core-mosquitto:1883`) |
 | `mqtt_user` / `mqtt_pass` | Only if your broker requires them |
+| `timezone` | The time zone the house is in, e.g. `Australia/Melbourne`. Leave empty to use the container's own time. See [the daily counters](#the-daily-counters-are-worked-out-here) |
 
 The broker credentials can be given **either way** - embedded in the URL
 
@@ -108,8 +109,11 @@ works the daily out from it, which is what the app does with the cloud's own
 record. The snapshot is kept in the add-on's `/data` directory, so restarting
 the add-on does not throw the daily counters away.
 
-The day roll-over is noticed without a clock: a daily counter that jumps and
-lands on its total has just been reset.
+The day roll-over is noticed when the dongle's own counter drops - that is the
+dongle taking its midnight snapshot - and, if that was missed (the add-on was
+off, or the counter has gone bad), when the local date changes. Set the
+`timezone` option to the time zone the house is in, so that "midnight" means
+midnight at the house and not midnight inside the container.
 
 ## Clean readings
 

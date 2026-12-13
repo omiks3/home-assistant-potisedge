@@ -24,11 +24,23 @@ export interface StoredState {
   values: Record<string, number>;
   /** the last raw value of the dongle's own daily counters */
   rawDailies: Record<string, number>;
-  /** the local hour at which each snapshot was taken */
-  hours: Record<string, number>;
+  /** the local date at which each snapshot was taken */
+  snapshotDates: Record<string, string>;
+  /** the local date on which each daily counter was last reset */
+  resetDates: Record<string, string>;
+  /** the last good total of each quantity, so that a stale reading right
+   *  after a restart is not mistaken for a new day */
+  totals: Record<string, number>;
 }
 
-const EMPTY: StoredState = {snapshots: {}, values: {}, rawDailies: {}, hours: {}};
+const EMPTY: StoredState = {
+  snapshots: {},
+  values: {},
+  rawDailies: {},
+  snapshotDates: {},
+  resetDates: {},
+  totals: {},
+};
 
 /** Where to keep the state. /data is persistent in Home Assistant OS. */
 export function statePath(): string {
@@ -55,10 +67,12 @@ export function loadState(): StoredState {
       snapshots: parsed.snapshots ?? {},
       values: parsed.values ?? {},
       rawDailies: parsed.rawDailies ?? {},
-      hours: parsed.hours ?? {},
+      snapshotDates: parsed.snapshotDates ?? {},
+      resetDates: parsed.resetDates ?? {},
+      totals: parsed.totals ?? {},
     };
   } catch {
-    return { ...EMPTY, snapshots: {}, values: {}, rawDailies: {}, hours: {}};
+    return {...EMPTY};
   }
 }
 

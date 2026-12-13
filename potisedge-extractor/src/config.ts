@@ -29,8 +29,14 @@ export interface Config {
   discoveryPrefix: string;
   /** Friendly name for the device */
   deviceName: string;
-  /** Publish to the cloud for analytics - off by default */
-  analytics: boolean;
+  /**
+   * The time zone the house is in, as a name like "Australia/Melbourne".
+   *
+   * The add-on runs in a container, which has no idea what time it is at the
+   * house, and the daily counters roll over at midnight *there*.  Left empty,
+   * the container's own time is used.
+   */
+  timezone?: string;
 }
 
 interface AddonOptions {
@@ -44,7 +50,7 @@ interface AddonOptions {
   poll_interval?: string | number;
   discovery_prefix?: string;
   device_name?: string;
-  analytics?: string | boolean;
+  timezone?: string;
 }
 
 function readOptionsFile(): AddonOptions {
@@ -54,12 +60,6 @@ function readOptionsFile(): AddonOptions {
   } catch {
     return {};
   }
-}
-
-function asBool(value: unknown, fallback: boolean): boolean {
-  if (value === undefined || value === null || value === '') return fallback;
-  if (typeof value === 'boolean') return value;
-  return String(value).toLowerCase() === 'true';
 }
 
 function asNumber(value: unknown, fallback: number): number {
@@ -169,6 +169,6 @@ export function loadConfig(): Config {
     deviceName:
       (pick('device_name', 'DEVICE_NAME') as string | undefined) ??
       'PotisEdge IPS-6K-L120-S',
-    analytics: asBool(pick('analytics', 'ANALYTICS'), false),
+    timezone: pick('timezone', 'POTISEDGE_TIMEZONE') as string | undefined,
   };
 }

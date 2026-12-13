@@ -9,6 +9,8 @@
 import {ModbusClient, toSigned16} from './modbus';
 import {resetSanity, restoreSanity, saneValue, sanityHistory} from './sanity';
 import {loadState, saveState} from './state';
+import {localTime} from './clock';
+import {dailyValue, newDailyState} from './daily';
 import {
   FIELDS,
   EXTRA_ADDRESSES,
@@ -132,14 +134,26 @@ async function main(): Promise<void> {
   let lastCounter: number | undefined;
   let frozenPolls = 0;
 
-  // Our own snapshot of each total, taken when the dongle's daily counter for
-  // the same quantity resets, and the last raw value of those counters.  All of
-  // it is kept on disk, so that restarting the add-on does not reset the daily
-  // counters to zero.
+  // Our own snapshot of each total, taken when the day rolls over, and the
+  // last raw value of the dongle's own daily counters.  All of it is kept on
+  // disk, so that restarting the add-on does not reset the daily counters.
   const stored = loadState();
-  const dailySnapshots = new Map(Object.entries(stored.snapshots));
-  const lastRawDaily = new Map(Object.entries(stored.rawDailies));
-  const lastSnapshotHour = new Map(Object.entries(stored.hours));
+  const daily = newDailyState();
+  for (const [name, value] of Object.entries(stored.snapshots)) {
+    daily.snapshots.set(name, value);
+  }
+  for (const [name, value] of Object.entries(stored.rawDailies)) {
+    daily.rawDailies.set(name, value);
+  }
+  for (const [name, value] of Object.entries(stored.snapshotDates)) {
+    daily.snapshotDates.set(name, value);
+  }
+  for (const [name, value] of Object.entries(stored.resetDates)) {
+    daily.resetDates.set(name, value);
+  }
+  for (const [name, value] of Object.entries(stored.totals)) {
+    daily.totals.set(name, value);
+  }
   restoreSanity(stored.values);
 
   for (;;) {
@@ -160,9 +174,10 @@ async function main(): Promise<void> {
       }
       failures = 0;
       backoff = 0;
-      // The local hour, used to tell a daily counter's midnight reset from a
-      // stale reading.
-      const hour = new Date().getHours();
+      // The local time of the house.  The hour tells the checks when a daily
+      // counter is allowed to go down, and the date tells us when a new day
+      // has started.
+      const now = localTime(config.timezone);
 
       // Is the dongle still refreshing its cache?
       const counter = raw.get(LIVENESS_COUNTER);
@@ -191,60 +206,25 @@ async function main(): Promise<void> {
           const value = decodeValue(field, raw);
           if (value !== undefined) decoded.set(field.name, value);
         }
-        // The dongle's own daily counters are worked out from the meter's total
-        // minus a snapshot it took at midnight, and that snapshot does not
-        // always survive the night - one of them was reading 8.63 kWh for a
-        // day in which 0.9 kWh was imported.  So the dailies are worked out
-        // here instead, from the meter's totals (which are solid) and our own
-        // snapshot, taken when the dongle's counter resets.
+        // The dailies are worked out here, from the meter's totals and our own
+        // snapshot of them, taken when the day rolls over.  See daily.ts.
         for (const field of FIELDS) {
           if (!field.dailyFrom) continue;
           const total = decoded.get(field.dailyFrom);
           if (total === undefined) continue;
-          const rawDaily = raw.get(field.address);
-          const previous = lastRawDaily.get(field.name);
-          if (rawDaily !== undefined) {
-            // A daily counter that jumps and then lands on its total has just
-            // been reset - that is the moment to take our own snapshot.  This
-            // works whichever way round the jump goes: a healthy daily counter
-            // jumps up to the total at midnight, and one that has gone bad
-            // jumps back down to it.  It needs no clock, so it does not matter
-            // what timezone the add-on's container is in.
-            const jumped =
-              previous !== undefined &&
-              Math.abs(rawDaily - previous) > previous * 0.5;
-            const landedOnTotal =
-              Math.abs(rawDaily * field.scale - total) < total * 0.02;
-            if (jumped && landedOnTotal) {
-              dailySnapshots.set(field.name, total);
-              lastSnapshotHour.set(field.name, hour);
-              resetSanity(field.name);
-            } else if (
-              hour === 0 &&
-              lastSnapshotHour.get(field.name) !== 0 &&
-              dailySnapshots.has(field.name)
-            ) {
-              // the counter did not move at all - fall back on the clock
-              dailySnapshots.set(field.name, total);
-              lastSnapshotHour.set(field.name, hour);
-              resetSanity(field.name);
-            }
-            lastRawDaily.set(field.name, rawDaily);
+          const result = dailyValue(
+            field,
+            total,
+            raw.get(field.address),
+            now,
+            daily,
+          );
+          if (result.reset) {
+            // the day has rolled over: the counter is allowed to drop to
+            // nothing now, wherever it happens to be
+            resetSanity(field.name);
           }
-          if (!dailySnapshots.has(field.name)) {
-            // first run: the dongle's own daily counter is the best idea of how
-            // much has been done since midnight, as long as it is plausible
-            const dongleDaily =
-              rawDaily !== undefined ? rawDaily * field.scale : undefined;
-            dailySnapshots.set(
-              field.name,
-              dongleDaily !== undefined && dongleDaily >= 0 && dongleDaily <= total
-                ? total - dongleDaily
-                : total,
-            );
-            lastSnapshotHour.set(field.name, hour);
-          }
-          decoded.set(field.name, total - (dailySnapshots.get(field.name) ?? total));
+          decoded.set(field.name, result.value);
         }
         let published = 0;
         for (const field of FIELDS) {
@@ -258,7 +238,7 @@ async function main(): Promise<void> {
             publisher.publish(field, undefined);
             continue;
           }
-          const sane = saneValue(field, value, hour, decoded);
+          const sane = saneValue(field, value, now.hour, decoded);
           if (sane === undefined) {
             // nothing worth publishing this time
             publisher.publish(field, undefined);
@@ -274,10 +254,12 @@ async function main(): Promise<void> {
         );
       }
       saveState({
-        snapshots: Object.fromEntries(dailySnapshots),
+        snapshots: Object.fromEntries(daily.snapshots),
         values: sanityHistory(),
-        rawDailies: Object.fromEntries(lastRawDaily),
-        hours: Object.fromEntries(lastSnapshotHour),
+        rawDailies: Object.fromEntries(daily.rawDailies),
+        snapshotDates: Object.fromEntries(daily.snapshotDates),
+        resetDates: Object.fromEntries(daily.resetDates),
+        totals: Object.fromEntries(daily.totals),
       });
     } catch (error) {
       failures++;

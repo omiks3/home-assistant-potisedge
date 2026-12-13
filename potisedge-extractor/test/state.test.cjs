@@ -19,14 +19,19 @@ test('the state is written and read back', () => {
     snapshots: {grid_daily_import_energy: 4.1},
     values: {house_load: 287},
     rawDailies: {grid_daily_import_energy: 91},
-    hours: {grid_daily_import_energy: 0},
+    snapshotDates: {grid_daily_import_energy: '2026-12-13'},
+    resetDates: {grid_daily_import_energy: '2026-12-13'},
   });
 
   const back = loadState();
   assert.strictEqual(back.snapshots.grid_daily_import_energy, 4.1);
   assert.strictEqual(back.values.house_load, 287);
   assert.strictEqual(back.rawDailies.grid_daily_import_energy, 91);
-  assert.strictEqual(back.hours.grid_daily_import_energy, 0);
+  assert.strictEqual(
+    back.snapshotDates.grid_daily_import_energy,
+    '2026-12-13',
+  );
+  assert.strictEqual(back.resetDates.grid_daily_import_energy, '2026-12-13');
 
   fs.rmSync(dir, {recursive: true, force: true});
 });

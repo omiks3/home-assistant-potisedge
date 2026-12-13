@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.3.2
+
+- **The day roll-over is noticed properly.** 0.3.1 looked for a daily counter
+  that jumped *and* landed on its total, which a healthy counter never does -
+  at midnight it starts again from nothing, not from the total.  So the
+  roll-over was never noticed and the daily counters would have carried on
+  from one day into the next.
+
+  The roll-over is now noticed when the dongle's own counter drops to less than
+  a quarter of what it was, which is what it does at midnight, and - if that
+  was missed, because the add-on was off or the counter has gone bad - when the
+  local date changes.
+
+- **A new `timezone` option.** The add-on runs in a container, which has no
+  idea what time it is at the house. The daily counters roll over at midnight
+  *there*, so set this to the time zone the house is in, e.g.
+  `Australia/Melbourne`.
+
+- **A stale reading is never taken for a new day.** The dongle serves its
+  meter table from a cache now and then, and a stale copy has a total that has
+  gone backwards. That used to look like a counter that had been reset, which
+  would throw the day away. The last good total of each quantity is now kept
+  - across restarts as well - and a reading that goes backwards is ignored.
+
+- The daily counters are now worked out in their own module, with tests of
+  their own.
+
 ## 0.3.1
 
 - **The daily counters survive a restart.** The snapshot of each total is now
