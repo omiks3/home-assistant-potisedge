@@ -67,7 +67,11 @@ export function saneValue(
   return value;
 }
 
-/** Forget the history, so the next value is taken as it is. */
-export function resetSanity(): void {
-  lastValues.clear();
+/** Forget the history of one field, so the next value is taken as it is. */
+export function resetSanity(fieldName?: string): void {
+  if (fieldName === undefined) {
+    lastValues.clear();
+    return;
+  }
+  lastValues.delete(fieldName);
 }

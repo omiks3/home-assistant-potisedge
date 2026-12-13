@@ -7,7 +7,7 @@
  * registers it needs and disconnects again.
  */
 import {ModbusClient, toSigned16} from './modbus';
-import {saneValue} from './sanity';
+import {resetSanity, saneValue} from './sanity';
 import {
   FIELDS,
   EXTRA_ADDRESSES,
@@ -131,6 +131,12 @@ async function main(): Promise<void> {
   let lastCounter: number | undefined;
   let frozenPolls = 0;
 
+  // Our own snapshot of each total, taken when the dongle's daily counter for
+  // the same quantity resets, and the last raw value of those counters.
+  const dailySnapshots = new Map<string, number>();
+  const lastRawDaily = new Map<string, number>();
+  const lastSnapshotHour = new Map<string, number>();
+
   for (;;) {
     const started = Date.now();
     try {
@@ -180,9 +186,50 @@ async function main(): Promise<void> {
           const value = decodeValue(field, raw);
           if (value !== undefined) decoded.set(field.name, value);
         }
+        // The dongle's own daily counters are worked out from the meter's total
+        // minus a snapshot it took at midnight, and that snapshot does not
+        // always survive the night - one of them was reading 8.63 kWh for a
+        // day in which 0.9 kWh was imported.  So the dailies are worked out
+        // here instead, from the meter's totals (which are solid) and our own
+        // snapshot, taken when the dongle's counter resets.
+        for (const field of FIELDS) {
+          if (!field.dailyFrom) continue;
+          const total = decoded.get(field.dailyFrom);
+          if (total === undefined) continue;
+          const rawDaily = raw.get(field.address);
+          const previous = lastRawDaily.get(field.name);
+          if (rawDaily !== undefined) {
+            const dropped =
+              previous !== undefined && rawDaily < previous * 0.5;
+            if (dropped || (hour === 0 && lastSnapshotHour.get(field.name) !== 0)) {
+              // the daily counter has just reset - that is the moment to take
+              // our own snapshot of the total
+              dailySnapshots.set(field.name, total);
+              lastSnapshotHour.set(field.name, hour);
+              resetSanity(field.name);
+            }
+            lastRawDaily.set(field.name, rawDaily);
+          }
+          if (!dailySnapshots.has(field.name)) {
+            // first run: the dongle's own daily counter is the best idea of how
+            // much has been done since midnight, as long as it is plausible
+            const dongleDaily =
+              rawDaily !== undefined ? rawDaily * field.scale : undefined;
+            dailySnapshots.set(
+              field.name,
+              dongleDaily !== undefined && dongleDaily >= 0 && dongleDaily <= total
+                ? total - dongleDaily
+                : total,
+            );
+            lastSnapshotHour.set(field.name, hour);
+          }
+          decoded.set(field.name, total - (dailySnapshots.get(field.name) ?? total));
+        }
         let published = 0;
         for (const field of FIELDS) {
-          const value = decodeValue(field, raw);
+          // use the value from the map above: for the dailies it is the one
+          // worked out from the total, not the raw register
+          const value = decoded.get(field.name);
           if (value === undefined) {
             const count = (misses.get(field.name) ?? 0) + 1;
             misses.set(field.name, count);

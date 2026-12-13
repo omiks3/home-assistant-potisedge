@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0
+
+- **The daily counters are worked out here, not read from the dongle.** The
+  dongle derives them from the meter's total minus a snapshot it took at
+  midnight, and that snapshot does not always survive the night: on 13-12 its
+  daily import read 8.63 kWh for a day in which 0.9 kWh was imported, and its
+  daily house load read 15.9 kWh for a day whose load was around 300 W.
+
+  The meter's **totals** are solid - they match the vendor app exactly - so the
+  extractor now takes its own snapshot of each total when the day rolls over
+  and works the daily out from it, which is what the app does with the cloud's
+  own record. The daily counters are then consistent with the totals by
+  construction.
+
 ## 0.2.11
 
 - **A daily counter may not be more than the total it belongs to.** The dongle

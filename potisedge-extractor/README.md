@@ -23,11 +23,11 @@ to the inverter's own communication dongle over Modbus TCP.
 | `sensor.potisedge_grid_import_power` | W | `0x2F09` | The opposite sign - import positive, which is the convention the vendor app's Grid page uses (and the one the grid meter itself uses) |
 | `sensor.potisedge_grid_voltage` | V | `0x1350` | |
 | `sensor.potisedge_grid_frequency` | Hz | `0x1005` | |
-| `sensor.potisedge_grid_daily_feeder_energy` | kWh | `0x1335` | Energy fed OUT to the grid today. Resets at midnight |
+| `sensor.potisedge_grid_daily_feeder_energy` | kWh | from `0x1309` | Energy fed OUT to the grid today |
 | `sensor.potisedge_grid_total_feeder_energy` | kWh | `0x1309` | Total energy fed OUT to the grid |
-| `sensor.potisedge_grid_daily_import_energy` | kWh | `0x1369` | Energy taken IN from the grid today. Resets at midnight |
+| `sensor.potisedge_grid_daily_import_energy` | kWh | from `0x1307` | Energy taken IN from the grid today |
 | `sensor.potisedge_grid_total_import_energy` | kWh | `0x1307` | Total energy taken IN from the grid |
-| `sensor.potisedge_load_daily_energy` | kWh | `0x1337` | Energy consumed by the house today. Resets at midnight |
+| `sensor.potisedge_load_daily_energy` | kWh | from `0x1311` | Energy consumed by the house today |
 | `sensor.potisedge_load_total_energy` | kWh | `0x1311` | Total energy consumed by the house |
 
 ### Battery

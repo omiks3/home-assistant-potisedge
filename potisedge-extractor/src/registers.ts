@@ -61,6 +61,15 @@ export interface Field {
      */
     resetWindow?: [number, number];
   };
+  /**
+   * This value is worked out from that total instead of being read.
+   *
+   * The dongle's own daily counters go wrong: it derives them from the meter's
+   * total minus a snapshot it took at midnight, and that snapshot does not
+   * always survive the night - one of them read 8.63 kWh for a day in which
+   * 0.9 kWh was imported.
+   */
+  dailyFrom?: string;
   /** extra address needed to work out this field */
   extraAddresses?: number[];
   description?: string;
@@ -279,6 +288,7 @@ export const FIELDS: Field[] = [
       resetWindow: [21, 3],
       maxOf: 'load_total_energy',
     },
+    dailyFrom: 'load_total_energy',
   },
   {
     name: 'load_total_energy',
@@ -324,6 +334,7 @@ export const FIELDS: Field[] = [
       resetWindow: [21, 3],
       maxOf: 'grid_total_feeder_energy',
     },
+    dailyFrom: 'grid_total_feeder_energy',
   },
   {
     name: 'grid_total_feeder_energy',
@@ -371,6 +382,7 @@ export const FIELDS: Field[] = [
       resetWindow: [21, 3],
       maxOf: 'grid_total_import_energy',
     },
+    dailyFrom: 'grid_total_import_energy',
   },
   {
     name: 'grid_total_import_energy',
