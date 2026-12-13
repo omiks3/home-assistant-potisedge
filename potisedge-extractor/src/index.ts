@@ -223,6 +223,10 @@ async function main(): Promise<void> {
             // the day has rolled over: the counter is allowed to drop to
             // nothing now, wherever it happens to be
             resetSanity(field.name);
+            console.log(
+              `the day has rolled over: ${field.name} is now ` +
+                `${result.value.toFixed(2)} kWh`,
+            );
           }
           decoded.set(field.name, result.value);
         }
@@ -248,10 +252,20 @@ async function main(): Promise<void> {
           publisher.publish(field, sane);
           published++;
         }
+        // A short summary of the day's counters: it is the quickest way to see
+        // that the dailies are behaving.
+        const today = FIELDS.filter((field) => field.dailyFrom)
+          .map((field) => {
+            const value = decoded.get(field.name);
+            return `${field.name.replace(/_(daily|total)_/, '_')}=` +
+              (value === undefined ? '?' : value.toFixed(2));
+          })
+          .join(' ');
         console.log(
           `read ${raw.size} registers, published ${published} values ` +
             `in ${Date.now() - started}ms`,
         );
+        if (today) console.log(`today: ${today} kWh`);
       }
       saveState({
         snapshots: Object.fromEntries(daily.snapshots),

@@ -275,6 +275,22 @@ npm run compile
 npm test
 ```
 
+## Trying it out without the inverter
+
+`tools/fake-dongle.cjs` is a fake dongle: it speaks enough Modbus TCP to
+answer the add-on's reads, with the register values the real dongle gave on
+13-12, and it serves the `0x1600` meter table the way the real one does.
+
+```bash
+node tools/fake-dongle.cjs 5020 &
+POTISEDGE_HOST=127.0.0.1 POTISEDGE_PORT=5020 \
+  MQTT_URL=mqtt://192.168.20.19:1883 node build/src/index.js
+```
+
+With `--reset-after 30` it resets its own daily counters after 30 seconds,
+which is what it does at midnight - the add-on should notice and start a new
+day, and say so in the log.
+
 ## Credits
 
 This add-on is modelled closely on

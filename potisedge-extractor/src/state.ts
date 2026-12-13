@@ -42,6 +42,9 @@ const EMPTY: StoredState = {
   totals: {},
 };
 
+/** what was written last time, so the same file is not written twice */
+let lastSaved: string | undefined;
+
 /** Where to keep the state. /data is persistent in Home Assistant OS. */
 export function statePath(): string {
   const override = process.env.POTISEDGE_STATE_FILE;
@@ -78,7 +81,12 @@ export function loadState(): StoredState {
 
 export function saveState(state: StoredState): void {
   try {
-    fs.writeFileSync(statePath(), JSON.stringify(state), 'utf8');
+    const text = JSON.stringify(state);
+    // the state hardly changes between two polls, and /data is on a disk, so
+    // there is no point in writing the same file over and over again
+    if (text === lastSaved) return;
+    fs.writeFileSync(statePath(), text, 'utf8');
+    lastSaved = text;
   } catch {
     // not being able to save is not worth failing over
   }

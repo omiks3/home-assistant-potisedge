@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.3
+
+- The log now says what the day's counters are on every poll, and says so
+  when the day rolls over:
+
+  ```
+  today: load_energy=15.96 grid_feeder_energy=0.36 grid_import_energy=0.00 kWh
+  the day has rolled over: grid_daily_import_energy is now 0.00 kWh
+  ```
+
+- The state file is only written when something in it has changed, instead of
+  every poll.
+
+- `tools/fake-dongle.cjs` is a fake dongle, for trying the add-on out
+  without the inverter. It answers with the register values the real dongle
+  gave on 13-12, and with `--reset-after 30` it resets its own daily counters
+  after half a minute, which is what it does at midnight.
+
 ## 0.3.2
 
 - **The day roll-over is noticed properly.** 0.3.1 looked for a daily counter
