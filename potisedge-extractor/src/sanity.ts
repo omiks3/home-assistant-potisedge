@@ -13,6 +13,23 @@ import type {Field} from './registers';
 const lastValues = new Map<string, number>();
 
 /**
+ * How many polls in a row may reject a value before it is taken anyway.
+ *
+ * The checks are there to keep a stale reading out, but a stale reading that
+ * gets in once would otherwise be kept for ever: the battery's state of
+ * charge was latched at 38 % because the dongle served a stale copy of the
+ * battery table, and every correct reading after that - 96 % - was rejected as
+ * too big a jump. The grid's energy counters were latched at 0 the same way.
+ *
+ * So a value that is rejected again and again is eventually taken as it is:
+ * it is more likely to be the truth than the value being held on to.
+ */
+const STUCK_POLLS = 8;
+
+/** How many polls in a row each field's value has been rejected for. */
+const stuck = new Map<string, number>();
+
+/**
  * Check a value against the previous one and keep the old value if the new
  * one cannot be real.
  *
@@ -28,18 +45,31 @@ export function saneValue(
   if (!rules) return value;
   const previous = lastValues.get(field.name);
 
+  /** The value cannot be real - keep the old one, unless it has been a while */
+  const reject = (): number | undefined => {
+    const count = (stuck.get(field.name) ?? 0) + 1;
+    if (count >= STUCK_POLLS) {
+      // it has been rejected for too long - take it as it is
+      stuck.delete(field.name);
+      lastValues.set(field.name, value);
+      return value;
+    }
+    stuck.set(field.name, count);
+    return previous;
+  };
+
   if (rules.maxOf !== undefined) {
     // a daily counter can never be larger than the total it belongs to
     const total = others.get(rules.maxOf);
     if (total !== undefined && value > total) {
-      return previous;
+      return reject();
     }
   }
   if (rules.minValue !== undefined && value < rules.minValue) {
     // an amount of energy is never negative - the dongle works the daily
     // counters out by subtracting a snapshot taken at midnight, so a stale
     // reading of the total can make the daily one go negative
-    return previous;
+    return reject();
   }
   if (previous === undefined) {
     lastValues.set(field.name, value);
@@ -49,7 +79,7 @@ export function saneValue(
   let allowedDrop = false;
   if (step < 0) {
     if (rules.monotonic) {
-      return previous;
+      return reject();
     }
     if (rules.resetWindow) {
       const [from, to] = rules.resetWindow;
@@ -61,8 +91,9 @@ export function saneValue(
   }
   if (!allowedDrop && Math.abs(step) > rules.maxStep) {
     // too big to be real - keep the last good value
-    return previous;
+    return reject();
   }
+  stuck.delete(field.name);
   lastValues.set(field.name, value);
   return value;
 }
@@ -71,9 +102,11 @@ export function saneValue(
 export function resetSanity(fieldName?: string): void {
   if (fieldName === undefined) {
     lastValues.clear();
+    stuck.clear();
     return;
   }
   lastValues.delete(fieldName);
+  stuck.delete(fieldName);
 }
 
 /** The last good value of every field, so it can be saved and restored. */

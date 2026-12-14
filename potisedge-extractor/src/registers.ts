@@ -225,6 +225,103 @@ export const FIELDS: Field[] = [
 
   // --- site power flow --------------------------------------------------
   {
+    // The backup circuit: the inverter's backup (EPS) output and the meter
+    // that watches it.  The app's "Backup" page shows exactly these six
+    // numbers, and they were matched against it:
+    //
+    //   18:16  the app's Backup page    L1 232.80V / 9.16A / 2.23kW
+    //   18:15  the meter's own registers 233.6V / 9.06A / 2193W
+    //
+    // and the energy counters are certain: the app showed "Daily load Energy
+    // 9.00kWh" and "Total load Energy 9.00kWh" while the register read
+    // 9.82 kWh - the app rounds down, and the two are the same because the
+    // backup circuit had not been used before today.
+    name: 'backup_voltage',
+    address: 0x1350,
+    kind: 'u16',
+    scale: 0.1,
+    unit: 'V',
+    deviceClass: 'voltage',
+    stateClass: 'measurement',
+    plausible: [180, 280],
+    description: 'Voltage on the backup circuit',
+  },
+  {
+    name: 'backup_current',
+    address: 0x1352,
+    kind: 'u16',
+    scale: 0.01,
+    unit: 'A',
+    deviceClass: 'current',
+    stateClass: 'measurement',
+    plausible: [0, 100],
+    description: 'Current on the backup circuit',
+  },
+  {
+    name: 'backup_power',
+    address: 0x1354,
+    kind: 'u16',
+    scale: 0.1,
+    unit: 'W',
+    deviceClass: 'power',
+    stateClass: 'measurement',
+    plausible: [0, 6553],
+    description: 'Power on the backup circuit',
+  },
+  {
+    name: 'backup_frequency',
+    address: 0x1355,
+    kind: 'u16',
+    scale: 0.01,
+    unit: 'Hz',
+    deviceClass: 'frequency',
+    stateClass: 'measurement',
+    plausible: [45, 55],
+    description: 'Frequency on the backup circuit',
+  },
+  {
+    name: 'backup_daily_energy',
+    address: 0x1361,
+    kind: 'u16',
+    scale: 0.01,
+    unit: 'kWh',
+    deviceClass: 'energy',
+    stateClass: 'total',
+    plausible: [0, 100000],
+    description: 'Energy used on the backup circuit today. Resets at midnight',
+    sanity: {
+      // the meter counters cannot move by more than the inverter can deliver
+      // between two polls - 6 kW for two minutes
+      maxStep: 0.2,
+      // an amount of energy is never negative
+      minValue: 0,
+      // a daily counter only goes down when it resets, and that happens at
+      // midnight
+      resetWindow: [21, 3],
+      maxOf: 'backup_total_energy',
+    },
+  },
+  {
+    name: 'backup_total_energy',
+    address: 0x1363,
+    kind: 'u16',
+    scale: 0.01,
+    unit: 'kWh',
+    deviceClass: 'energy',
+    stateClass: 'total_increasing',
+    plausible: [0, 1000000],
+    description: 'Total energy used on the backup circuit',
+    sanity: {
+      // the meter counters cannot move by more than the inverter can deliver
+      // between two polls - 6 kW for two minutes
+      maxStep: 0.2,
+      // an amount of energy is never negative
+      minValue: 0,
+      // a running total never goes down
+      monotonic: true,
+    },
+  },
+  {
     name: 'house_load',
     address: HOUSE_LOAD_ADDRESS,
     // UNSIGNED, like the meter's other registers - see ac_coupler_power above.
@@ -411,7 +508,12 @@ export const FIELDS: Field[] = [
   // --- grid voltage / frequency ----------------------------------------
   {
     name: 'grid_voltage',
-    address: 0x1350,
+    // The app's Grid page shows the grid connection's L1 voltage as 229.90 V,
+    // and this register reads 229.9-231.6 V.  The meter's own voltage
+    // (0x1350) is 232.8-233.7 V, which is what the app shows on its Backup
+    // page instead - the backup circuit runs at the inverter's own output
+    // voltage, not at the grid's.
+    address: 0x131a,
     kind: 'u16',
     scale: 0.1,
     unit: 'V',

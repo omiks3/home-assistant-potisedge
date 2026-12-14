@@ -18,10 +18,16 @@ to the inverter's own communication dongle over Modbus TCP.
 | `sensor.potisedge_ac_coupler_frequency` | Hz | `0x150F` | |
 | `sensor.potisedge_ac_coupler_daily_energy` | kWh | `0x1511` | |
 | `sensor.potisedge_ac_coupler_total_energy` | kWh | `0x1513` | |
+| `sensor.potisedge_backup_voltage` | V | `0x1350` | The backup circuit's voltage |
+| `sensor.potisedge_backup_current` | A | `0x1352` | The backup circuit's current |
+| `sensor.potisedge_backup_power` | W | `0x1354` | The backup circuit's power |
+| `sensor.potisedge_backup_frequency` | Hz | `0x1355` | The backup circuit's frequency |
+| `sensor.potisedge_backup_daily_energy` | kWh | `0x1361` | Energy used on the backup circuit today |
+| `sensor.potisedge_backup_total_energy` | kWh | `0x1363` | Total energy used on the backup circuit |
 | `sensor.potisedge_house_load` | W | `0x130B` | The meter's own load register - the same number the app shows as "Load L1". The meter table holds the same value at `0x162F`, which is used as a fallback. A magnitude, so never negative |
 | `sensor.potisedge_grid_power` | W | `0x2F09` | **Export positive**. Read straight from the grid meter in the `0x2F00` table - a direct measurement, not a balance |
 | `sensor.potisedge_grid_import_power` | W | `0x2F09` | The opposite sign - import positive, which is the convention the vendor app's Grid page uses (and the one the grid meter itself uses) |
-| `sensor.potisedge_grid_voltage` | V | `0x1350` | |
+| `sensor.potisedge_grid_voltage` | V | `0x131A` | The grid connection's voltage |
 | `sensor.potisedge_grid_frequency` | Hz | `0x1005` | |
 | `sensor.potisedge_grid_daily_feeder_energy` | kWh | from `0x1309` | Energy fed OUT to the grid today |
 | `sensor.potisedge_grid_total_feeder_energy` | kWh | `0x1309` | Total energy fed OUT to the grid |
@@ -29,6 +35,33 @@ to the inverter's own communication dongle over Modbus TCP.
 | `sensor.potisedge_grid_total_import_energy` | kWh | `0x1307` | Total energy taken IN from the grid |
 | `sensor.potisedge_load_daily_energy` | kWh | from `0x1311` | Energy consumed by the house today |
 | `sensor.potisedge_load_total_energy` | kWh | `0x1311` | Total energy consumed by the house |
+
+### The backup circuit
+
+The inverter has a backup (EPS) output, and the app has a page of its own for
+it. When the backup circuit is switched on, the loads move onto it and the
+house load drops to nearly nothing.
+
+The six numbers on that page are now published as well:
+
+| App page | Entity | Register |
+|---|---|---|
+| L1 | `sensor.potisedge_backup_voltage` | `0x1350` |
+| L1 | `sensor.potisedge_backup_current` | `0x1352` |
+| L1 | `sensor.potisedge_backup_power` | `0x1354` |
+| Frequency | `sensor.potisedge_backup_frequency` | `0x1355` |
+| Daily load Energy | `sensor.potisedge_backup_daily_energy` | `0x1361` |
+| Total load Energy | `sensor.potisedge_backup_total_energy` | `0x1363` |
+
+They were matched against the app on 14-12: the app showed 232.80 V / 9.16 A /
+2.23 kW while the registers read 233.6 V / 9.06 A / 2193 W, and the app's
+"9.00 kWh" for both the daily and the total load energy was a register reading
+9.82 kWh (the app rounds down, and the two are the same because the backup
+circuit had not been used before that day).
+
+The backup circuit runs at the inverter's own output voltage, which is a little
+higher than the grid's - so `sensor.potisedge_grid_voltage` now comes from
+`0x131A`, which is what the app's Grid page shows (229.90 V).
 
 ### Battery
 

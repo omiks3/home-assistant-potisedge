@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.4.0
+
+- **The backup circuit is published.** The inverter has a backup (EPS) output
+  and the app has a page of its own for it. Its six numbers are now sensors:
+
+  | App page | Entity | Register |
+  |---|---|---|
+  | L1 | `sensor.potisedge_backup_voltage` | `0x1350` |
+  | L1 | `sensor.potisedge_backup_current` | `0x1352` |
+  | L1 | `sensor.potisedge_backup_power` | `0x1354` |
+  | Frequency | `sensor.potisedge_backup_frequency` | `0x1355` |
+  | Daily load Energy | `sensor.potisedge_backup_daily_energy` | `0x1361` |
+  | Total load Energy | `sensor.potisedge_backup_total_energy` | `0x1363` |
+
+  They were matched against the app on 14-12: the app showed 232.80 V /
+  9.16 A / 2.23 kW while the registers read 233.6 V / 9.06 A / 2193 W, and the
+  app's "9.00 kWh" for both the daily and the total load energy was a
+  register reading 9.82 kWh - the app rounds down, and the two are the same
+  because the backup circuit had not been used before that day.
+
+- **The grid voltage comes from the right register now.** The backup circuit
+  runs at the inverter's own output voltage, a little higher than the grid's,
+  so `sensor.potisedge_grid_voltage` now reads `0x131A` (what the app's Grid
+  page shows) instead of `0x1350` (the backup circuit's voltage).
+
+- **A value that is kept out is not kept out for ever.** The checks exist to
+  stop a stale reading getting through, but a stale reading that got in once
+  was then held for good: the battery's state of charge was latched at 38 %
+  because the dongle served a stale copy of the battery table, and every
+  correct reading after that - 96 % - was rejected as too big a jump. The
+  grid's energy counters were latched at 0 the same way.
+
+  A value that is rejected again and again is now taken as it is after eight
+  polls, because by then it is more likely to be the truth than the value
+  being held on to.
+
 ## 0.3.4
 
 - **The time zone is worked out by itself.** The add-on runs in a container,

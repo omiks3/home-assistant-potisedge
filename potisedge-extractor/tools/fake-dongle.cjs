@@ -39,7 +39,13 @@ set(0x130b, 2850); // house load, 285.0 W
 set(0x1311, 9313); // total house load, 93.13 kWh
 set(0x1335, 36); // daily export, 0.36 kWh
 set(0x1337, 1596); // daily house load, 15.96 kWh
-set(0x1350, 2379); // grid voltage, 237.9 V
+set(0x131a, 2300); // grid voltage, 230.0 V
+set(0x1350, 2341); // backup circuit voltage, 234.1 V
+set(0x1352, 393); // backup circuit current, 3.93 A
+set(0x1354, 9150); // backup circuit power, 915.0 W
+set(0x1355, 4997); // backup circuit frequency, 49.97 Hz
+set(0x1361, 900); // backup circuit daily energy, 9.00 kWh
+set(0x1363, 900); // backup circuit total energy, 9.00 kWh
 set(0x1367, 6048); // combined total, 60.48 kWh
 set(0x1369, 891); // daily import, 8.91 kWh (the dongle's broken one)
 
