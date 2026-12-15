@@ -28,9 +28,11 @@ export interface StoredState {
   snapshotDates: Record<string, string>;
   /** the local date on which each daily counter was last reset */
   resetDates: Record<string, string>;
-  /** the last good total of each quantity, so that a stale reading right
+  /** the biggest total seen for each quantity, so that a stale reading right
    *  after a restart is not mistaken for a new day */
   totals: Record<string, number>;
+  /** the local date each of those totals was seen on */
+  totalDates: Record<string, string>;
 }
 
 const EMPTY: StoredState = {
@@ -40,6 +42,7 @@ const EMPTY: StoredState = {
   snapshotDates: {},
   resetDates: {},
   totals: {},
+  totalDates: {},
 };
 
 /** what was written last time, so the same file is not written twice */
@@ -73,6 +76,7 @@ export function loadState(): StoredState {
       snapshotDates: parsed.snapshotDates ?? {},
       resetDates: parsed.resetDates ?? {},
       totals: parsed.totals ?? {},
+      totalDates: parsed.totalDates ?? {},
     };
   } catch {
     return {...EMPTY};

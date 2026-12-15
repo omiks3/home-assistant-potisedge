@@ -60,8 +60,9 @@ set(0x1513, 550); // total energy, 550 kWh
 // --- the battery ------------------------------------------------------------
 set(0x2000, 85); // state of charge, %
 set(0x2002, 1); // bms status
-set(0x2006, 502); // voltage, 50.2 V
-set(0x200a, 570); // power, 57.0 W (discharging)
+set(0x2006, 507); // voltage, 50.7 V
+set(0x2008, 1167); // current, 11.67 A
+set(0x200a, 59616); // power, -592.0 W (charging)
 set(0x200c, 393); // daily charge, 3.93 kWh
 set(0x200e, 3930); // total charge, 39.30 kWh
 set(0x2010, 644); // daily discharge, 6.44 kWh

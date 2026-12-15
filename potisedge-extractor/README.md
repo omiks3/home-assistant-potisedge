@@ -69,7 +69,8 @@ higher than the grid's - so `sensor.potisedge_grid_voltage` now comes from
 |---|---|---|---|
 | `sensor.potisedge_battery_soc` | % | `0x2000` | |
 | `sensor.potisedge_battery_voltage` | V | `0x2006` | |
-| `sensor.potisedge_battery_power` | W | `0x200A` | **Signed**: positive = discharging, negative = charging |
+| `sensor.potisedge_battery_power` | W | `0x200A` | **Signed**: positive = discharging, negative = charging. Checked against the pack voltage and current |
+| `sensor.potisedge_battery_current` | A | `0x2008` | The battery's current |
 | `sensor.potisedge_battery_temperature` | °C | `0x201B` | |
 | `sensor.potisedge_battery_health` | % | `0x2016` | State of health |
 | `sensor.potisedge_battery_capacity` | Ah | `0x2035` | |
@@ -134,7 +135,17 @@ the poll rate, raise the interval.
 
 The dongle derives its daily counters from the meter's total minus a snapshot
 it took at midnight, and that snapshot does not always survive the night: its
-daily import once read 8.63 kWh for a day in which 0.9 kWh was imported.
+daily import once read 8.63 kWh for a day in which 0.9 kWh was imported. Its
+counters also reset an hour or so before midnight.
+
+So the daily counters are worked out here instead, from the meter's totals -
+which are solid and match the vendor app exactly - and our own snapshot of
+them, taken when the day rolls over. The day rolls over at **midnight**, the
+same as the app's, so a day starts at nothing.
+
+The dongle sometimes serves a stale copy of the meter's table, and a stale
+total is always lower than the real one, so the biggest total seen is the
+freshest one - and that is the one the daily counters are worked out from.
 
 The meter's **totals** are solid - they match the vendor app exactly - so the
 extractor takes its own snapshot of each total when the day rolls over and

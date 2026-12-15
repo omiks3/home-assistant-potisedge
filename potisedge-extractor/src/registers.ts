@@ -45,7 +45,7 @@ export interface Field {
    */
   sanity?: {
     /** the largest change the value may make between two polls */
-    maxStep: number;
+    maxStep?: number;
     /** the value may not be below this - it is an amount of energy */
     minValue?: number;
     /**
@@ -60,6 +60,15 @@ export interface Field {
      * resets at midnight, and only then
      */
     resetWindow?: [number, number];
+    /**
+     * the value must agree with two other values multiplied together.
+     *
+     * The battery's power is the pack voltage times the pack current, and the
+     * dongle sometimes serves a power reading that the other two registers do
+     * not agree with: on 14-12 the power swung between +1919 W and -2818 W
+     * while the battery was doing nothing at all.
+     */
+    product?: {a: string; b: string; tolerance: number};
   };
   /**
    * This value is worked out from that total instead of being read.
@@ -565,6 +574,19 @@ export const FIELDS: Field[] = [
     description: 'Battery pack voltage',
   },
   {
+    name: 'battery_current',
+    address: 0x2008,
+    kind: 'u16',
+    scale: 0.01,
+    unit: 'A',
+    deviceClass: 'current',
+    stateClass: 'measurement',
+    plausible: [0, 200],
+    description:
+      'Battery current. The pack voltage and this are what the power is ' +
+      'worked out from, and the two together catch a bad power reading.',
+  },
+  {
     name: 'battery_power',
     address: 0x200A,
     kind: 's16',
@@ -575,6 +597,17 @@ export const FIELDS: Field[] = [
     plausible: [-15000, 15000],
     description:
       'Battery power. Signed: positive is discharging, negative is charging',
+    sanity: {
+      // the power is the pack voltage times the pack current, and the dongle
+      // sometimes serves a power reading that the other two do not agree
+      // with - on 14-12 it swung between +1919 W and -2818 W while the battery
+      // was doing nothing at all
+      product: {
+        a: 'battery_voltage',
+        b: 'battery_current',
+        tolerance: 0.35,
+      },
+    },
   },
   {
     name: 'battery_temperature',

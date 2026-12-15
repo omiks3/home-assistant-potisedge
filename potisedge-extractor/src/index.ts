@@ -175,6 +175,9 @@ async function main(): Promise<void> {
   for (const [name, value] of Object.entries(stored.totals)) {
     daily.totals.set(name, value);
   }
+  for (const [name, value] of Object.entries(stored.totalDates)) {
+    daily.totalDates.set(name, value);
+  }
   restoreSanity(stored.values);
 
   for (;;) {
@@ -295,6 +298,7 @@ async function main(): Promise<void> {
         snapshotDates: Object.fromEntries(daily.snapshotDates),
         resetDates: Object.fromEntries(daily.resetDates),
         totals: Object.fromEntries(daily.totals),
+        totalDates: Object.fromEntries(daily.totalDates),
       });
     } catch (error) {
       failures++;

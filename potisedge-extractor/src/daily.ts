@@ -2,18 +2,30 @@
  * The daily counters.
  *
  * The dongle's own daily counters are worked out from the meter's total minus
- * a snapshot the dongle took at midnight, and that snapshot does not always
- * survive the night: on 13-12 the dongle's daily import read 8.63 kWh for a
- * day in which 0.9 kWh was imported, and its daily house load read 15.9 kWh
+ * a snapshot it took at midnight, and that snapshot does not always survive
+ * the night: on 13-12 the dongle's daily import read 8.63 kWh for a day in
+ * which 0.9 kWh was imported, and on 14-12 its daily house load read 15.9 kWh
  * for a day whose load was around 300 W.
  *
  * The meter's **totals** are solid - they match the vendor app exactly - so
  * the dailies are worked out here instead, from the total and our own
  * snapshot.  The snapshot is taken when the day rolls over.
  *
- * The day rolls over when the dongle's own counter drops - that is the dongle
- * taking its midnight snapshot - and, if that was missed (the add-on was off,
- * or the counter has gone bad), when the local date changes.
+ * The day rolls over at **midnight**, which is what the vendor app does and
+ * what the user expects: the day starts at zero.  The dongle's own counters
+ * reset an hour or so earlier, and following them made the daily start at
+ * about a kilowatt-hour instead of nothing.
+ *
+ * Two things have to be got right for that:
+ *
+ *  - the dongle sometimes serves a **stale copy** of the meter's total, which
+ *    is always lower than the real one - the meter's total only goes up - so
+ *    the biggest total seen is the freshest one, and that is the one used;
+ *
+ *  - the dongle's own daily counter is no use as a guess for how much has
+ *    been done since midnight, because it is the thing that is broken.  When
+ *    the day rolls over was missed - the add-on was off, or it was started
+ *    after midnight - the last total from before today is used instead.
  */
 import type {Field} from './registers';
 import type {LocalTime} from './clock';
@@ -25,11 +37,16 @@ export interface DailyState {
   rawDailies: Map<string, number>;
   /** the local date the snapshot was taken on, per field */
   snapshotDates: Map<string, string>;
-  /** the local date the counter was last reset on, per field */
+  /** the local date on which each daily counter was last reset */
   resetDates: Map<string, string>;
-  /** the last good total of each quantity, so a stale reading is not mistaken
-   *  for a new day */
+  /**
+   * the biggest total seen for each quantity, and the date it was seen on.
+   *
+   * The meter's totals only go up, so the biggest one is the freshest one,
+   * and it survives a restart.
+   */
   totals: Map<string, number>;
+  totalDates: Map<string, string>;
 }
 
 export function newDailyState(): DailyState {
@@ -39,20 +56,18 @@ export function newDailyState(): DailyState {
     snapshotDates: new Map(),
     resetDates: new Map(),
     totals: new Map(),
+    totalDates: new Map(),
   };
 }
 
 /**
- * How far the dongle's own counter has to drop before it counts as a reset.
+ * How far the total may fall before it is taken to be a different meter.
  *
- * At midnight it starts again from nothing, so it drops by everything.  A
- * quarter is a wide margin, which keeps a stale reading - the dongle serves
- * its meter table from a cache now and then - from being taken for a reset.
+ * A meter that has been replaced starts counting from nothing again.  The
+ * margin is wide because the dongle also serves stale copies of the meter
+ * table, and those are only a little lower.
  */
-const DROP_FACTOR = 0.25;
-
-/** A counter of less than this is too small to tell a reset from a rounding. */
-const MIN_COUNTER = 0.05;
+const METER_REPLACED_RATIO = 0.2;
 
 export interface DailyResult {
   /** the daily value to publish, in kWh */
@@ -74,66 +89,68 @@ export function dailyValue(
   state: DailyState,
 ): DailyResult {
   const name = field.name;
-  const dongleDaily =
-    rawDaily !== undefined ? rawDaily * field.scale : undefined;
-  const previous = state.rawDailies.get(name);
+  const quantity = field.dailyFrom!;
 
-  // A total that has gone backwards is a stale reading, not a new day.
-  const lastTotal = state.totals.get(field.dailyFrom!);
-  const fresh = lastTotal === undefined || total >= lastTotal - 0.001;
-  if (fresh) state.totals.set(field.dailyFrom!, total);
+  // What was known before this reading.
+  const previousTotal = state.totals.get(quantity);
 
-  // The dongle's counter has been reset if it has dropped to less than a
-  // quarter of what it was: at midnight it starts again from nothing.
-  const dropped =
-    fresh &&
-    dongleDaily !== undefined &&
-    previous !== undefined &&
-    previous * field.scale > MIN_COUNTER &&
-    dongleDaily < previous * field.scale * DROP_FACTOR;
-
-  const dateChanged = state.snapshotDates.get(name) !== now.date;
-  const alreadyResetToday = state.resetDates.get(name) === now.date;
-  // The very first run is not a roll-over: there is nothing to roll over from.
-  const firstRun = !state.snapshots.has(name);
-  // A stale reading is never acted on: it would start a new day at the wrong
-  // place and throw the day away.
-  const reset =
-    !firstRun &&
-    fresh &&
-    (dropped || (dateChanged && !alreadyResetToday));
-
-  if (reset) {
-    // A new day: take our own snapshot of the total.  If the dongle's own
-    // counter still looks believable we use it to work out how much has been
-    // done since its midnight, so that the first reading of the day is not
-    // simply zero.
-    state.snapshots.set(name, snapshotFor(total, dongleDaily));
+  // The biggest total seen is the freshest one: the meter's totals only go
+  // up, and the dongle sometimes serves a stale copy that is lower.
+  let freshest = total;
+  let replaced = false;
+  if (previousTotal !== undefined) {
+    if (total < previousTotal * METER_REPLACED_RATIO) {
+      // the meter has been replaced and is counting from nothing again
+      replaced = true;
+    } else if (total > previousTotal) {
+      freshest = total;
+    } else {
+      freshest = previousTotal;
+    }
+  }
+  if (previousTotal === undefined || replaced || total > previousTotal) {
+    state.totals.set(quantity, total);
+    state.totalDates.set(quantity, now.date);
+  }
+  if (replaced) {
+    // The old snapshot was of the old meter and means nothing now.  The new
+    // meter counts from nothing, so that is where the day starts.
+    state.snapshots.set(name, 0);
     state.snapshotDates.set(name, now.date);
     state.resetDates.set(name, now.date);
-  } else if (firstRun) {
-    // The first run: the dongle's own counter is the best idea of how much has
-    // been done since midnight, as long as it is believable.
-    state.snapshots.set(name, snapshotFor(total, dongleDaily));
+  }
+
+  // The day rolls over when the local date changes.  Nothing else counts: the
+  // dongle's own counter resets an hour early and is not to be trusted.
+  const snapshot = state.snapshots.get(name);
+  const snapshotDate = state.snapshotDates.get(name);
+  let reset = false;
+
+  if (snapshot === undefined) {
+    // The first run: the day starts here.
+    state.snapshots.set(name, freshest);
     state.snapshotDates.set(name, now.date);
+    state.resetDates.set(name, now.date);
+  } else if (snapshotDate === undefined) {
+    // The state is from an older version of the add-on, which did not keep
+    // the date of the snapshot.  It is the last roll-over, so it is kept.
+    state.snapshotDates.set(name, now.date);
+    state.resetDates.set(name, now.date);
+  } else if (snapshotDate !== now.date) {
+    // A new day: our own snapshot of the total, taken now.
+    //
+    // The last total from before today is not used here even though it is
+    // nearer to midnight: it counts the evening's import as part of today,
+    // and the day has to start at nothing.
+    state.snapshots.set(name, freshest);
+    state.snapshotDates.set(name, now.date);
+    state.resetDates.set(name, now.date);
+    reset = true;
   }
 
   if (rawDaily !== undefined) state.rawDailies.set(name, rawDaily);
   return {
-    value: total - (state.snapshots.get(name) ?? total),
+    value: freshest - (state.snapshots.get(name) ?? freshest),
     reset,
   };
-}
-
-/**
- * The total as it was when the day rolled over.
- *
- * The dongle's own counter is only used when it still looks believable: it
- * must be an amount of energy that has been done since its midnight, and it
- * cannot be more than the total it belongs to.
- */
-function snapshotFor(total: number, dongleDaily: number | undefined): number {
-  const believable =
-    dongleDaily !== undefined && dongleDaily >= 0 && dongleDaily <= total;
-  return believable ? total - dongleDaily : total;
 }

@@ -58,6 +58,29 @@ export function saneValue(
     return previous;
   };
 
+  /** The value cannot be real - keep the old one, and keep on keeping it */
+  const rejectHard = (): number | undefined => {
+    stuck.delete(field.name);
+    return previous;
+  };
+
+  if (rules.product !== undefined) {
+    // the value has to agree with two other values multiplied together
+    const a = others.get(rules.product.a);
+    const b = others.get(rules.product.b);
+    if (a !== undefined && b !== undefined) {
+      const expected = Math.abs(a * b);
+      // the current register reads zero while the battery is barely moving, and
+      // then there is nothing to compare against
+      if (
+        expected > 1 &&
+        Math.abs(Math.abs(value) - expected) > expected * rules.product.tolerance
+      ) {
+        return rejectHard();
+      }
+    }
+  }
+
   if (rules.maxOf !== undefined) {
     // a daily counter can never be larger than the total it belongs to
     const total = others.get(rules.maxOf);
@@ -89,7 +112,11 @@ export function saneValue(
           : hour >= from || hour < to;
     }
   }
-  if (!allowedDrop && Math.abs(step) > rules.maxStep) {
+  if (
+    !allowedDrop &&
+    rules.maxStep !== undefined &&
+    Math.abs(step) > rules.maxStep
+  ) {
     // too big to be real - keep the last good value
     return reject();
   }

@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.4.1
+
+- **The day rolls over at midnight now, not when the dongle's counter does.**
+  The dongle's daily counters reset an hour or so before midnight, and they are
+  the thing that is broken anyway - following them made the daily counters
+  start the day at about a kilowatt-hour instead of nothing, and they kept
+  resetting the day over and over as the broken counter wobbled.
+
+  The day now rolls over when the local date changes, which is what the vendor
+  app does. The log says so when it happens.
+
+- **The daily counters follow the freshest total.** The dongle sometimes serves
+  a stale copy of the meter's table, and a stale total is always lower than the
+  real one - the meter's totals only go up. The biggest total seen is therefore
+  the freshest one, and that is the one the daily counters are worked out
+  from. Before, a stale copy made the daily counters jump about between zero
+  and a fifth of a kilowatt-hour.
+
+- **The battery's power has to agree with the battery's voltage and current.**
+  The power is the pack voltage times the pack current, and on 14-12 the dongle
+  served a power reading that the other two did not agree with: the sensor
+  swung between +1919 W and -2818 W while the battery was doing nothing at all.
+  A reading that does not agree is now kept out.
+
+  `sensor.potisedge_battery_current` is published as well - it is what the
+  check is made against, and it is interesting on its own.
+
 ## 0.4.0
 
 - **The backup circuit is published.** The inverter has a backup (EPS) output
