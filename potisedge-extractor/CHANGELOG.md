@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.5.1
+
+- **The grid protection parameters are published.** The app's Grid Parameters
+  page was matched against the dongle's register map, and the ones that are
+  there are now sensors:
+
+  | The app's Grid Parameters | Entity | Register |
+  |---|---|---|
+  | Frequency High Loss Level L1 | `sensor.potisedge_grid_freq_high_loss` | `0x5022` |
+  | Frequency Low loss Level L1 | `sensor.potisedge_grid_freq_low_loss` | `0x2110` |
+  | Voltage Low Loss Level L1 | `sensor.potisedge_grid_voltage_low_loss_l1` | `0x5063` |
+  | Voltage Low Loss Level L2 | `sensor.potisedge_grid_voltage_low_loss_l2` | `0x1A33` |
+  | First Connect Power Gradient | `sensor.potisedge_grid_first_connect_power_gradient` | `0x5019` |
+  | Reconnect Power Gradient | `sensor.potisedge_grid_reconnect_power_gradient` | `0x5029` |
+  | Grid First Connection Voltage High Limit | `sensor.potisedge_grid_first_connect_voltage_high` | `0x5072` |
+  | Grid First Connection Frequency High Limit | `sensor.potisedge_grid_first_connect_frequency_high` | `0x5070` |
+  | Grid Reconnection Voltage High Limit | `sensor.potisedge_grid_reconnect_voltage_high` | `0x5027` |
+  | Grid Reconnection Voltage Low Limit | `sensor.potisedge_grid_reconnect_voltage_low` | `0x5028` |
+  | Grid Reconnection Frequency High Limit | `sensor.potisedge_grid_reconnect_frequency_high` | `0x5014` |
+  | Frequency High Loss Time Level L1 | `sensor.potisedge_grid_freq_high_loss_time` | `0x501D` |
+  | a connect or reconnect delay time | `sensor.potisedge_grid_delay_time` | `0x505B` |
+
+  The rest of the page - the voltage high loss levels, the loss times and the
+  reconnection frequency low limit - is not in the dongle's map at all; the app
+  keeps those in the cloud.
+
+  **They are read only.** The command channel refuses to write them, whatever
+  else is allowed.
+
+- The whole of the dongle's settings block is read every tenth poll instead of
+  every poll: the dongle reads it from the inverter over RS485, which takes a
+  second, and it hardly ever changes.
+
 ## 0.5.0
 
 - **The inverter can be controlled.** The dongle passes Modbus writes on to

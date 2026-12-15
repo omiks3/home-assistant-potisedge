@@ -189,6 +189,33 @@ address (`0x2169`) - and the result is published on
 Only the registers that hold settings may be written, so a mistyped address
 cannot change something else on the inverter.
 
+### The grid protection parameters
+
+The app has a **Grid Parameters** page - the grid protection settings, the
+connection and reconnection limits and the loss levels. The ones that are in
+the dongle's register map are published as sensors:
+
+| The app's Grid Parameters | Entity |
+|---|---|
+| Frequency High Loss Level L1 | `sensor.potisedge_grid_freq_high_loss` |
+| Frequency Low loss Level L1 | `sensor.potisedge_grid_freq_low_loss` |
+| Voltage Low Loss Level L1 | `sensor.potisedge_grid_voltage_low_loss_l1` |
+| Voltage Low Loss Level L2 | `sensor.potisedge_grid_voltage_low_loss_l2` |
+| First Connect Power Gradient | `sensor.potisedge_grid_first_connect_power_gradient` |
+| Reconnect Power Gradient | `sensor.potisedge_grid_reconnect_power_gradient` |
+| Grid First Connection Voltage High Limit | `sensor.potisedge_grid_first_connect_voltage_high` |
+| Grid First Connection Frequency High Limit | `sensor.potisedge_grid_first_connect_frequency_high` |
+| Grid Reconnection Voltage High Limit | `sensor.potisedge_grid_reconnect_voltage_high` |
+| Grid Reconnection Voltage Low Limit | `sensor.potisedge_grid_reconnect_voltage_low` |
+| Grid Reconnection Frequency High Limit | `sensor.potisedge_grid_reconnect_frequency_high` |
+| Frequency High Loss Time Level L1 | `sensor.potisedge_grid_freq_high_loss_time` |
+| a connect or reconnect delay time | `sensor.potisedge_grid_delay_time` |
+
+The rest of the page - the voltage high loss levels, the loss times and the
+reconnection frequency low limit - is not in the dongle's map at all; the app
+keeps those in the cloud. These parameters are read only, and the command
+channel refuses to write them.
+
 ## Clean readings
 
 The dongle's meter table comes and goes, and when it answers from a stale copy

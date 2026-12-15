@@ -47,7 +47,17 @@ test('the settings are published as sensors', () => {
   const fields = settingFields();
   assert.ok(fields.length >= 16);
   for (const field of fields) {
-    assert.ok(field.name.startsWith('setting_'));
     assert.ok(field.description.length > 0);
+  }
+  assert.ok(fields.some((f) => f.name === 'setting_charge_1_power'));
+  assert.ok(fields.some((f) => f.name === 'grid_freq_high_loss'));
+});
+
+test('the grid parameters are read only', () => {
+  const {GRID_PARAMETERS, READ_ONLY} = require('../build/src/control.js');
+  assert.ok(GRID_PARAMETERS.length >= 10);
+  for (const parameter of GRID_PARAMETERS) {
+    assert.ok(READ_ONLY.includes(parameter.address));
+    assert.ok(!isWritable(parameter.address), 'it may not be written');
   }
 });

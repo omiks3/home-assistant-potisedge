@@ -13,6 +13,7 @@ import {localTime} from './clock';
 import {fetchHomeAssistantTimeZone} from './hass';
 import {dailyValue, newDailyState} from './daily';
 import {
+  GRID_PARAMETERS,
   SETTINGS,
   SETTINGS_BLOCK,
   isWritable,
@@ -218,15 +219,32 @@ async function main(): Promise<void> {
   // mode and the switches are, and the time-based control slots.  They are
   // read in fixed chunks, because the dongle rejects a request that has an
   // invalid address in it and these blocks have gaps in them.
+  // The settings are read in small pieces, because the dongle reads the whole
+  // of the inverter's settings block from the inverter over RS485, and that
+  // takes a second.  The pieces hold everything that is published as a sensor
+  // of its own; the whole block is read every tenth poll, for the settings
+  // sensor, which is how a setting changed in the app is matched to its
+  // register.
   const settingRanges: Array<[number, number]> = [
+    [0x5014, 22],
+    [0x504d, 15],
+    [0x5070, 3],
+    [0x2169, 24],
+    [0x1a33, 1],
+  ];
+  const wholeSettingRanges: Array<[number, number]> = [
     [SETTINGS_BLOCK.base, 100],
     [SETTINGS_BLOCK.base + 0x64, 100],
-    [0x2169, 24],
+    [0x1a10, 64],
   ];
   const settingAddresses = new Set<number>();
-  for (const [start, count] of settingRanges) {
+  for (const [start, count] of [...settingRanges, ...wholeSettingRanges]) {
     for (let i = 0; i < count; i++) settingAddresses.add(start + i);
   }
+  for (const parameter of GRID_PARAMETERS) {
+    settingAddresses.add(parameter.address);
+  }
+  let pollCount = 0;
   for (const field of fields) {
     addresses.add(field.address);
     if (field.terms) for (const term of field.terms) addresses.add(term.address);
@@ -287,11 +305,13 @@ async function main(): Promise<void> {
   for (;;) {
     const started = Date.now();
     try {
+      pollCount++;
+      const whole = pollCount % 10 === 0;
       const raw = await modbus.read(
         [...addresses],
         Date.now() + POLL_BUDGET_MS,
         tables,
-        settingRanges,
+        whole ? [...settingRanges, ...wholeSettingRanges] : settingRanges,
       );
       lastRaw = raw;
       // The two copies of the house load are the same number.  Prefer the one
@@ -399,16 +419,18 @@ async function main(): Promise<void> {
 
         // The inverter's settings, by register.  They only change when
         // something is changed, so they are only published when they do.
-        const settings: Record<string, number> = {};
-        for (const address of settingAddresses) {
-          const value = raw.get(address);
-          if (value !== undefined) {
-            settings[`0x${address.toString(16).toUpperCase()}`] = value;
+        if (whole) {
+          const settings: Record<string, number> = {};
+          for (const address of settingAddresses) {
+            const value = raw.get(address);
+            if (value !== undefined) {
+              settings[`0x${address.toString(16).toUpperCase()}`] = value;
+            }
           }
-        }
-        if (JSON.stringify(settings) !== lastSettings) {
-          lastSettings = JSON.stringify(settings);
-          publisher.publishSettings(settings);
+          if (JSON.stringify(settings) !== lastSettings) {
+            lastSettings = JSON.stringify(settings);
+            publisher.publishSettings(settings);
+          }
         }
       }
       saveState({

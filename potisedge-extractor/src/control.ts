@@ -79,6 +79,69 @@ export const SLOTS: Array<{
 ];
 
 /**
+ * The grid protection parameters, as the app's Grid Parameters page shows them.
+ *
+ * These are read only - the app's page cannot change them either - so they
+ * are written by nobody and refused by the command channel.
+ *
+ * Matched against the app's page (16-12 05:41) by the values it shows:
+ *
+ *   app: Frequency High Loss Level_L1 52 Hz        0x5022 holds 5200
+ *        Frequency Low loss Level_L1 47 Hz         0x2110 holds 47
+ *        Voltage Low Loss Level_L1 180 V          0x5063 holds 1800
+ *        Voltage Low Loss Level_L2 70 V           0x1A33 holds 700
+ *        First Connect Power Gradient 17 %/min    0x5019 holds 17
+ *        Reconnect Power Gradient 17 %/min        0x5029 holds 17
+ *        Grid First Connection Voltage High 999.9 V 0x5072 holds 9999
+ *        Grid First Connection Frequency High 99.9 Hz 0x5070 holds 9990
+ *        Grid Reconnection Voltage High 253 V     0x5027 holds 2530
+ *        Grid Reconnection Voltage Low 195.5 V    0x5028 holds 1955
+ *        Grid Reconnection Frequency High 50.15 Hz 0x5014 holds 5015
+ *        Frequency High Loss Time L1 200 ms      0x501D holds 200
+ *
+ * The ones the app shows that are not in the dongle's map at all - the voltage
+ * high loss levels, the loss times and the reconnection frequency low limit -
+ * the app keeps them in the cloud.
+ */
+export const GRID_PARAMETERS: Array<{
+  name: string;
+  address: number;
+  unit: string;
+  scale: number;
+  note: string;
+}> = [
+  {name: 'grid_freq_high_loss', address: 0x5022, unit: 'Hz', scale: 0.01,
+   note: 'Frequency High Loss Level L1'},
+  {name: 'grid_freq_low_loss', address: 0x2110, unit: 'Hz', scale: 1,
+   note: 'Frequency Low loss Level L1'},
+  {name: 'grid_voltage_low_loss_l1', address: 0x5063, unit: 'V', scale: 0.1,
+   note: 'Voltage Low Loss Level L1'},
+  {name: 'grid_voltage_low_loss_l2', address: 0x1a33, unit: 'V', scale: 0.1,
+   note: 'Voltage Low Loss Level L2'},
+  {name: 'grid_first_connect_power_gradient', address: 0x5019, unit: '%/min',
+   scale: 1, note: 'First Connect Power Gradient'},
+  {name: 'grid_reconnect_power_gradient', address: 0x5029, unit: '%/min',
+   scale: 1, note: 'Reconnect Power Gradient'},
+  {name: 'grid_first_connect_voltage_high', address: 0x5072, unit: 'V',
+   scale: 0.1, note: 'Grid First Connection Voltage High Limit'},
+  {name: 'grid_first_connect_frequency_high', address: 0x5070, unit: 'Hz',
+   scale: 0.01, note: 'Grid First Connection Frequency High Limit'},
+  {name: 'grid_reconnect_voltage_high', address: 0x5027, unit: 'V', scale: 0.1,
+   note: 'Grid Reconnection Voltage High Limit'},
+  {name: 'grid_reconnect_voltage_low', address: 0x5028, unit: 'V', scale: 0.1,
+   note: 'Grid Reconnection Voltage Low Limit'},
+  {name: 'grid_reconnect_frequency_high', address: 0x5014, unit: 'Hz',
+   scale: 0.01, note: 'Grid Reconnection Frequency High Limit'},
+  {name: 'grid_freq_high_loss_time', address: 0x501d, unit: 'ms', scale: 1,
+   note: 'Frequency High Loss Time Level L1'},
+  {name: 'grid_delay_time', address: 0x505b, unit: 's', scale: 1,
+   note: 'A connect or reconnect delay time'},
+];
+
+/** The registers that may not be written, whatever else is allowed. */
+export const READ_ONLY: number[] = GRID_PARAMETERS.map((p) => p.address);
+
+/**
  * The settings that can be written by name.
  *
  * The addresses of the work mode and the switches have not been found yet;
@@ -181,6 +244,7 @@ export function settingByAddress(address: number): Setting | undefined {
  * change something else on the inverter.
  */
 export function isWritable(address: number): boolean {
+  if (READ_ONLY.includes(address)) return false;
   return WRITABLE_BLOCKS.some(
     (block) => address >= block.base && address < block.base + block.count,
   );
@@ -205,6 +269,18 @@ export function settingFields(): Field[] {
       stateClass: 'measurement',
       plausible: [0, 65535],
       description: `${setting.name}${setting.note ? ` - ${setting.note}` : ''}`,
+    });
+  }
+  for (const parameter of GRID_PARAMETERS) {
+    fields.push({
+      name: parameter.name,
+      address: parameter.address,
+      kind: 'u16',
+      scale: parameter.scale,
+      unit: parameter.unit,
+      stateClass: 'measurement',
+      plausible: [0, 65535],
+      description: `${parameter.note} - read only`,
     });
   }
   return fields;
