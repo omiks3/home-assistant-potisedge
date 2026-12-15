@@ -85,6 +85,19 @@ set(0x2f14, 2379); // grid voltage, 237.9 V
 const table = new Map();
 table.set(0x162f, 2850); // the house load, the same number as 0x130B
 
+// --- the inverter's settings -----------------------------------------------
+// The dongle's own block, which holds the work mode and the switches, and
+// the time-based control slots.
+const settings = new Map([
+  [0x5014, 5015], [0x5015, 4985], [0x5016, 1],
+  [0x5030, 1], [0x5031, 1000], [0x5032, 0], [0x5033, 10], [0x5034, 0],
+  [0x5035, 20], [0x5036, 50], [0x5037, 100],
+  [0x5070, 9990], [0x5072, 9999], [0x507c, 1],
+  [0x2169, 6000], [0x216a, 100], [0x216b, 600], [0x216c, 0],
+  [0x216d, 6000], [0x216e, 10], [0x216f, 400], [0x2170, 0],
+  [0x2171, 6000], [0x2172, 100], [0x2175, 6000], [0x2176, 10],
+]);
+
 const server = net.createServer((socket) => {
   let buffer = Buffer.alloc(0);
   socket.on('data', (chunk) => {
@@ -103,8 +116,40 @@ const server = net.createServer((socket) => {
       const count = pdu.readUInt16BE(3);
 
       let reply;
-      if (functionCode !== 3) {
+      if (functionCode === 6) {
+        // write one register
+        const value = pdu.readUInt16BE(3);
+        settings.set(address, value);
+        reply = Buffer.from([functionCode, (address >> 8) & 0xff, address & 0xff,
+                             (value >> 8) & 0xff, value & 0xff]);
+      } else if (functionCode === 16) {
+        // write several registers
+        const byteCount = pdu.readUInt8(5);
+        for (let i = 0; i < byteCount / 2; i++) {
+          settings.set(address + i, pdu.readUInt16BE(6 + i * 2));
+        }
+        reply = Buffer.from([functionCode, (address >> 8) & 0xff, address & 0xff,
+                             (byteCount / 2) & 0xff]);
+      } else if (functionCode !== 3) {
         reply = Buffer.from([functionCode | 0x80, 0x01]); // illegal function
+      } else if (
+        (address === 0x5014 && count === 100) ||
+        (address === 0x5078 && count === 100) ||
+        (address === 0x2169 && count === 24)
+      ) {
+        // the inverter's settings, read as blocks
+        const values = [];
+        for (let i = 0; i < count; i++) {
+          values.push(settings.get(address + i) ?? 0);
+        }
+        reply = Buffer.concat([
+          Buffer.from([functionCode, values.length * 2]),
+          ...values.map((v) => {
+            const b = Buffer.alloc(2);
+            b.writeUInt16BE(v, 0);
+            return b;
+          }),
+        ]);
       } else if (address === 0x1600) {
         // the whole table comes back, whatever was asked for
         const values = [];
@@ -123,7 +168,7 @@ const server = net.createServer((socket) => {
         const values = [];
         let bad = false;
         for (let i = 0; i < count; i++) {
-          const value = regs.get(address + i);
+          const value = regs.get(address + i) ?? settings.get(address + i);
           if (value === undefined) {
             bad = true;
             break;

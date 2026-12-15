@@ -184,7 +184,8 @@ async function main(): Promise<void> {
     }
     try {
       await modbus.write(address, Math.round(value));
-      const readBack = lastRaw.get(address);
+      // read it back fresh, to be sure it took
+      const readBack = (await modbus.read([address])).get(address);
       console.log(
         `set 0x${address.toString(16)} (${known2?.name ?? 'a register'}) to ` +
           `${value}, it reads ${readBack}`,
