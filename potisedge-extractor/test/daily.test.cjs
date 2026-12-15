@@ -86,6 +86,17 @@ test('a fresh install starts the day at nothing', () => {
   close(result.value, 0, 'with nothing to go on, the day starts at nothing');
 });
 
+test('a counter in whole kWh works the same way', () => {
+  // the AC couple's counters are in whole kWh, not hundredths
+  const couple = FIELDS.find((f) => f.name === 'ac_coupler_daily_energy');
+  const state = newDailyState();
+  const first = dailyValue(couple, 550, 38, day('2026-12-13'), state);
+  close(first.value, 0, 'the day starts at nothing');
+  // and it follows the total
+  const second = dailyValue(couple, 553, 41, day('2026-12-13'), state);
+  close(second.value, 3, 'the day follows the total');
+});
+
 test('a whole day rolls over at midnight and follows the total', () => {
   const state = newDailyState();
   let total = 20.0;

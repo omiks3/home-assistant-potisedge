@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.2
+
+- **Every daily counter now starts the day at zero.** The battery's daily
+  charge and discharge energy, the backup circuit's daily energy and the
+  AC-coupled meter's daily energy were still being read straight out of the
+  dongle, and the dongle's counters are the broken ones: they reset an hour
+  before midnight and start the day at whatever was left over. They are
+  worked out from the totals now, the same way the grid's and the house's
+  were, so a day starts at nothing.
+
+- The AC-coupled meter's counters are in whole kWh, so they move in steps of
+  one - the check that keeps a stale reading out was set for hundredths and
+  would have thrown the real readings away.
+
 ## 0.5.1
 
 - **The grid protection parameters are published.** The app's Grid Parameters

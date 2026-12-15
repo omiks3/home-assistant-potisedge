@@ -201,7 +201,8 @@ export const FIELDS: Field[] = [
     sanity: {
       // the meter counters cannot move by more than the inverter can deliver
       // between two polls - 6 kW for two minutes
-      maxStep: 0.2,
+      // this counter is in whole kWh, so it moves in steps of 1 kWh
+      maxStep: 5,
       // an amount of energy is never negative
       minValue: 0,
       // a daily counter only goes down when it resets, and that happens at
@@ -209,6 +210,7 @@ export const FIELDS: Field[] = [
       resetWindow: [21, 3],
       maxOf: 'ac_coupler_total_energy',
     },
+    dailyFrom: 'ac_coupler_total_energy',
   },
   {
     name: 'ac_coupler_total_energy',
@@ -223,7 +225,8 @@ export const FIELDS: Field[] = [
     sanity: {
       // the meter counters cannot move by more than the inverter can deliver
       // between two polls - 6 kW for two minutes
-      maxStep: 0.2,
+      // this counter is in whole kWh, so it moves in steps of 1 kWh
+      maxStep: 5,
       // an amount of energy is never negative
       minValue: 0,
       // a running total never goes down
@@ -309,6 +312,7 @@ export const FIELDS: Field[] = [
       resetWindow: [21, 3],
       maxOf: 'backup_total_energy',
     },
+    dailyFrom: 'backup_total_energy',
   },
   {
     name: 'backup_total_energy',
@@ -661,6 +665,7 @@ export const FIELDS: Field[] = [
       resetWindow: [21, 3],
       maxOf: 'battery_total_charge_energy',
     },
+    dailyFrom: 'battery_total_charge_energy',
   },
   {
     name: 'battery_total_charge_energy',
@@ -704,6 +709,7 @@ export const FIELDS: Field[] = [
       resetWindow: [21, 3],
       maxOf: 'battery_total_discharge_energy',
     },
+    dailyFrom: 'battery_total_discharge_energy',
   },
   {
     name: 'battery_total_discharge_energy',

@@ -16,13 +16,13 @@ to the inverter's own communication dongle over Modbus TCP.
 | `sensor.potisedge_ac_coupler_current` | A | `0x1502` | **Signed** - negative while exporting |
 | `sensor.potisedge_ac_coupler_voltage` | V | `0x1500` | |
 | `sensor.potisedge_ac_coupler_frequency` | Hz | `0x150F` | |
-| `sensor.potisedge_ac_coupler_daily_energy` | kWh | `0x1511` | |
+| `sensor.potisedge_ac_coupler_daily_energy` | kWh | from `0x1513` | |
 | `sensor.potisedge_ac_coupler_total_energy` | kWh | `0x1513` | |
 | `sensor.potisedge_backup_voltage` | V | `0x1350` | The backup circuit's voltage |
 | `sensor.potisedge_backup_current` | A | `0x1352` | The backup circuit's current |
 | `sensor.potisedge_backup_power` | W | `0x1354` | The backup circuit's power |
 | `sensor.potisedge_backup_frequency` | Hz | `0x1355` | The backup circuit's frequency |
-| `sensor.potisedge_backup_daily_energy` | kWh | `0x1361` | Energy used on the backup circuit today |
+| `sensor.potisedge_backup_daily_energy` | kWh | from `0x1363` | Energy used on the backup circuit today |
 | `sensor.potisedge_backup_total_energy` | kWh | `0x1363` | Total energy used on the backup circuit |
 | `sensor.potisedge_house_load` | W | `0x130B` | The meter's own load register - the same number the app shows as "Load L1". The meter table holds the same value at `0x162F`, which is used as a fallback. A magnitude, so never negative |
 | `sensor.potisedge_grid_power` | W | `0x2F09` | **Export positive**. Read straight from the grid meter in the `0x2F00` table - a direct measurement, not a balance |
@@ -50,7 +50,7 @@ The six numbers on that page are now published as well:
 | L1 | `sensor.potisedge_backup_current` | `0x1352` |
 | L1 | `sensor.potisedge_backup_power` | `0x1354` |
 | Frequency | `sensor.potisedge_backup_frequency` | `0x1355` |
-| Daily load Energy | `sensor.potisedge_backup_daily_energy` | `0x1361` |
+| Daily load Energy | `sensor.potisedge_backup_daily_energy` | `0x1363` |
 | Total load Energy | `sensor.potisedge_backup_total_energy` | `0x1363` |
 
 They were matched against the app on 14-12: the app showed 232.80 V / 9.16 A /
@@ -74,9 +74,9 @@ higher than the grid's - so `sensor.potisedge_grid_voltage` now comes from
 | `sensor.potisedge_battery_temperature` | °C | `0x201B` | |
 | `sensor.potisedge_battery_health` | % | `0x2016` | State of health |
 | `sensor.potisedge_battery_capacity` | Ah | `0x2035` | |
-| `sensor.potisedge_battery_daily_charge_energy` | kWh | `0x200C` | |
+| `sensor.potisedge_battery_daily_charge_energy` | kWh | from `0x200E` | |
 | `sensor.potisedge_battery_total_charge_energy` | kWh | `0x200E` | |
-| `sensor.potisedge_battery_daily_discharge_energy` | kWh | `0x2010` | |
+| `sensor.potisedge_battery_daily_discharge_energy` | kWh | from `0x2012` | |
 | `sensor.potisedge_battery_total_discharge_energy` | kWh | `0x2012` | |
 | `sensor.potisedge_battery_charge_limit_voltage` | V | `0x2030` | |
 | `sensor.potisedge_battery_discharge_limit_voltage` | V | `0x2031` | |
@@ -133,9 +133,12 @@ the poll rate, raise the interval.
 
 ## The daily counters are worked out here
 
-The dongle derives its daily counters from the meter's total minus a snapshot
-it took at midnight, and that snapshot does not always survive the night: its
-daily import once read 8.63 kWh for a day in which 0.9 kWh was imported. Its
+Every daily counter is worked out here, from the totals, with the day rolling
+over at **midnight** - so a day starts at nothing. The dongle's own daily
+counters are not used: they are derived from a midnight snapshot that does not
+always survive the night (its daily import once read 8.63 kWh for a day in
+which 0.9 kWh was imported) and they reset an hour early, which made the
+day start at about a kilowatt-hour instead of zero. Its
 counters also reset an hour or so before midnight.
 
 So the daily counters are worked out here instead, from the meter's totals -
