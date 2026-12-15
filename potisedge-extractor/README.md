@@ -162,6 +162,33 @@ has no idea what time it is, so it asks Home Assistant what time zone it is
 configured for. The `timezone` option overrides that if the house is in a
 different one.
 
+## Controlling the inverter
+
+The dongle passes Modbus writes on to the inverter, so the settings on the
+app's **Work mode** page - the hybrid work mode, the "charge by grid" and
+"time based control" switches, and the charge and discharge slots of the
+time-based control - can be read and written from here.
+
+Two things are published:
+
+* `sensor.potisedge_settings` carries the whole of the dongle's settings block
+  in its attributes, so a setting changed in the app can be matched to its
+  register by looking at which one changed;
+* the settings that are known are published as sensors of their own, with
+  names like `sensor.potisedge_setting_charge_1_power`.
+
+A setting is changed by publishing a value to
+`<mqtt_prefix>/potisedge/set/<setting>` - by name (`charge_1_power`) or by
+address (`0x2169`) - and the result is published on
+`<mqtt_prefix>/potisedge/set/result`:
+
+```json
+{"ok":true,"setting":"charge_1_power","address":8553,"value":6000,"readBack":6000}
+```
+
+Only the registers that hold settings may be written, so a mistyped address
+cannot change something else on the inverter.
+
 ## Clean readings
 
 The dongle's meter table comes and goes, and when it answers from a stale copy

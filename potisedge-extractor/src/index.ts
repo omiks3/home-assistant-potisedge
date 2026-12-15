@@ -13,6 +13,14 @@ import {localTime} from './clock';
 import {fetchHomeAssistantTimeZone} from './hass';
 import {dailyValue, newDailyState} from './daily';
 import {
+  SETTINGS,
+  SETTINGS_BLOCK,
+  isWritable,
+  settingByAddress,
+  settingByName,
+  settingFields,
+} from './control';
+import {
   FIELDS,
   EXTRA_ADDRESSES,
   LIVENESS_COUNTER,
@@ -116,14 +124,109 @@ async function main(): Promise<void> {
     port: config.port,
     unitId: config.unitId,
   });
-  const publisher = new HomeAssistantPublisher(config);
+  /** the last poll's registers, so a command can report what it read back */
+  let lastRaw = new Map<number, number>();
+  /** the settings as they were last published */
+  let lastSettings = '';
+
+  const publisher = new HomeAssistantPublisher(config, (name, payload) => {
+    void applyCommand(name, payload);
+  });
+
+  /**
+   * Apply a command for the inverter.
+   *
+   * The command is either the name of a setting - "charge_1_power" - or the
+   * address of a register - "0x5037" or "20535".  The value is the payload.
+   */
+  async function applyCommand(name: string, payload: string): Promise<void> {
+    const value = Number(payload.trim());
+    if (!Number.isFinite(value)) {
+      publisher.publishResult({ok: false, error: `"${payload}" is not a number`});
+      return;
+    }
+    let address: number | undefined;
+    let setting: string | undefined;
+    const known = settingByName(name);
+    if (known) {
+      address = known.address;
+      setting = name;
+    } else if (/^0x[0-9a-f]+$/i.test(name)) {
+      address = parseInt(name, 16);
+    } else if (/^\d+$/.test(name)) {
+      address = parseInt(name, 10);
+    }
+    if (address === undefined) {
+      publisher.publishResult({ok: false, error: `there is no setting "${name}"`});
+      return;
+    }
+    if (!isWritable(address)) {
+      publisher.publishResult({
+        ok: false,
+        error: `0x${address.toString(16)} is not a setting that may be written`,
+      });
+      return;
+    }
+    const known2 = known ?? settingByAddress(address);
+    if (known2?.min !== undefined && value < known2.min) {
+      publisher.publishResult({
+        ok: false,
+        error: `${known2.name} cannot be below ${known2.min}`,
+      });
+      return;
+    }
+    if (known2?.max !== undefined && value > known2.max) {
+      publisher.publishResult({
+        ok: false,
+        error: `${known2.name} cannot be above ${known2.max}`,
+      });
+      return;
+    }
+    try {
+      await modbus.write(address, Math.round(value));
+      const readBack = lastRaw.get(address);
+      console.log(
+        `set 0x${address.toString(16)} (${known2?.name ?? 'a register'}) to ` +
+          `${value}, it reads ${readBack}`,
+      );
+      publisher.publishResult({
+        ok: true,
+        setting: setting ?? name,
+        address: address,
+        value: Math.round(value),
+        readBack,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`could not set 0x${address.toString(16)}: ${message}`);
+      publisher.publishResult({ok: false, address, value, error: message});
+    }
+  }
 
   // Entities from earlier versions of the add-on are taken off the broker, so
   // Home Assistant does not keep showing sensors that no longer exist.
   for (const name of RETIRED_FIELDS) publisher.retire(name);
 
+  // The settings are published as sensors as well, so that they can be seen
+  // and changed from Home Assistant.
+  const fields = [...FIELDS, ...settingFields()];
+
   const addresses = new Set<number>(EXTRA_ADDRESSES);
-  for (const field of FIELDS) {
+
+  // The inverter's settings: the dongle's own block, which is where the work
+  // mode and the switches are, and the time-based control slots.  They are
+  // read in fixed chunks, because the dongle rejects a request that has an
+  // invalid address in it and these blocks have gaps in them.
+  const settingRanges: Array<[number, number]> = [
+    [SETTINGS_BLOCK.base, 100],
+    [SETTINGS_BLOCK.base + 0x64, 100],
+    [0x2169, 24],
+  ];
+  const settingAddresses = new Set<number>();
+  for (const [start, count] of settingRanges) {
+    for (let i = 0; i < count; i++) settingAddresses.add(start + i);
+  }
+  for (const field of fields) {
     addresses.add(field.address);
     if (field.terms) for (const term of field.terms) addresses.add(term.address);
     for (const extra of field.extraAddresses ?? []) addresses.add(extra);
@@ -187,7 +290,9 @@ async function main(): Promise<void> {
         [...addresses],
         Date.now() + POLL_BUDGET_MS,
         tables,
+        settingRanges,
       );
+      lastRaw = raw;
       // The two copies of the house load are the same number.  Prefer the one
       // in the stable block and fall back to the meter table's copy.
       if (
@@ -226,13 +331,13 @@ async function main(): Promise<void> {
         // decode everything first, so the checks can compare a daily counter
         // with the total it belongs to
         const decoded = new Map<string, number>();
-        for (const field of FIELDS) {
+        for (const field of fields) {
           const value = decodeValue(field, raw);
           if (value !== undefined) decoded.set(field.name, value);
         }
         // The dailies are worked out here, from the meter's totals and our own
         // snapshot of them, taken when the day rolls over.  See daily.ts.
-        for (const field of FIELDS) {
+        for (const field of fields) {
           if (!field.dailyFrom) continue;
           const total = decoded.get(field.dailyFrom);
           if (total === undefined) continue;
@@ -255,7 +360,7 @@ async function main(): Promise<void> {
           decoded.set(field.name, result.value);
         }
         let published = 0;
-        for (const field of FIELDS) {
+        for (const field of fields) {
           // use the value from the map above: for the dailies it is the one
           // worked out from the total, not the raw register
           const value = decoded.get(field.name);
@@ -290,6 +395,20 @@ async function main(): Promise<void> {
             `in ${Date.now() - started}ms`,
         );
         if (today) console.log(`today: ${today} kWh`);
+
+        // The inverter's settings, by register.  They only change when
+        // something is changed, so they are only published when they do.
+        const settings: Record<string, number> = {};
+        for (const address of settingAddresses) {
+          const value = raw.get(address);
+          if (value !== undefined) {
+            settings[`0x${address.toString(16).toUpperCase()}`] = value;
+          }
+        }
+        if (JSON.stringify(settings) !== lastSettings) {
+          lastSettings = JSON.stringify(settings);
+          publisher.publishSettings(settings);
+        }
       }
       saveState({
         snapshots: Object.fromEntries(daily.snapshots),
@@ -314,7 +433,7 @@ async function main(): Promise<void> {
       // After a few failures in a row the numbers on screen are stale, and a
       // stale reading is worse than no reading: say "unavailable" instead.
       if (failures >= 3) {
-        for (const field of FIELDS) publisher.publish(field, undefined);
+        for (const field of fields) publisher.publish(field, undefined);
       }
     }
     const wait =

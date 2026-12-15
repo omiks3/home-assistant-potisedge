@@ -16,7 +16,11 @@ export class HomeAssistantPublisher {
   private readonly retired = new Set<string>();
   private connected = false;
 
-  constructor(private readonly config: Config) {
+  constructor(
+    private readonly config: Config,
+    /** called when a command for the inverter arrives */
+    private readonly onCommand?: (name: string, payload: string) => void,
+  ) {
     this.client = mqtt.connect(config.mqttUrl, {
       username: config.mqttUser,
       password: config.mqttPass,
@@ -36,6 +40,14 @@ export class HomeAssistantPublisher {
       );
       // now that we are connected, take the retired entities off the broker
       for (const name of this.retired) this.publishRetirement(name);
+      // and listen for commands for the inverter
+      this.client.subscribe(
+        `${this.config.mqttPrefix}/potisedge/set/#`,
+        {qos: 1},
+        (error) => {
+          if (error) console.error('could not subscribe:', error.message);
+        },
+      );
     });
     this.client.on('close', () => {
       this.connected = false;
@@ -44,6 +56,71 @@ export class HomeAssistantPublisher {
     this.client.on('error', (error) => {
       console.error('MQTT error:', error.message);
     });
+    this.client.on('message', (topic, payload) => {
+      const prefix = `${this.config.mqttPrefix}/potisedge/set/`;
+      if (!topic.startsWith(prefix)) return;
+      const name = topic.slice(prefix.length);
+      if (!name || name === 'result') return;
+      this.onCommand?.(name, payload.toString());
+    });
+  }
+
+  /** The topic a command for the inverter is published to. */
+  commandTopic(name: string): string {
+    return `${this.config.mqttPrefix}/potisedge/set/${name}`;
+  }
+
+  /** The topic the result of the last command is published to. */
+  resultTopic(): string {
+    return `${this.config.mqttPrefix}/potisedge/set/result`;
+  }
+
+  /** Say what happened to the last command. */
+  publishResult(result: Record<string, unknown>): void {
+    if (!this.connected) return;
+    this.client.publish(this.resultTopic(), JSON.stringify(result), {
+      retain: true,
+      qos: 1,
+    });
+  }
+
+  /**
+   * Publish the inverter's settings as one sensor, with the whole map in its
+   * attributes.
+   *
+   * A setting changed in the vendor app can then be matched to its register by
+   * looking at which one changed.
+   */
+  publishSettings(settings: Record<string, number>): void {
+    if (!this.connected) return;
+    const topic = `${this.config.mqttPrefix}/potisedge/settings`;
+    this.client.publish(`${topic}/state`, 'ok', {retain: true, qos: 0});
+    this.client.publish(`${topic}/attributes`, JSON.stringify(settings), {
+      retain: true,
+      qos: 1,
+    });
+    if (this.discovered.has('settings')) return;
+    this.discovered.add('settings');
+    this.client.publish(
+      `${this.config.discoveryPrefix}/sensor/potisedge_settings/config`,
+      JSON.stringify({
+        name: 'PotisEdge settings',
+        unique_id: `${DEVICE_IDENTIFIER}_settings`,
+        object_id: `${DEVICE_IDENTIFIER}_settings`,
+        state_topic: `${topic}/state`,
+        json_attributes_topic: `${topic}/attributes`,
+        device: {
+          identifiers: [DEVICE_IDENTIFIER],
+          name: this.config.deviceName,
+          manufacturer: 'iPotisEdge',
+          model: 'IPS-6K-L120-S',
+        },
+        description:
+          "The inverter's settings, by register. The work mode and the " +
+          'switches are in here, and so are the time-based control slots',
+      }),
+      {retain: true, qos: 1},
+    );
   }
 
   private stateTopic(name: string): string {

@@ -19,6 +19,8 @@
 import net from 'node:net';
 
 export const FC_HOLDING = 3;
+export const FC_WRITE_SINGLE = 6;
+export const FC_WRITE_MULTIPLE = 16;
 
 /**
  * How many requests may be spent splitting up a rejected range before we give
@@ -85,11 +87,21 @@ function request(
   count: number,
   timeoutMs: number,
 ): Promise<RawResponse> {
+  const pdu = Buffer.alloc(5);
+  pdu.writeUInt8(functionCode, 0);
+  pdu.writeUInt16BE(address, 1);
+  pdu.writeUInt16BE(count, 3);
+  return requestRaw(socket, unitId, pdu, timeoutMs);
+}
+
+/** Send a Modbus request with a PDU of our own making. */
+function requestRaw(
+  socket: net.Socket,
+  unitId: number,
+  pdu: Buffer,
+  timeoutMs: number,
+): Promise<RawResponse> {
   return new Promise((resolve, reject) => {
-    const pdu = Buffer.alloc(5);
-    pdu.writeUInt8(functionCode, 0);
-    pdu.writeUInt16BE(address, 1);
-    pdu.writeUInt16BE(count, 3);
     // MBAP: transaction id, protocol id, length (unit id + PDU), unit id
     const mbap = Buffer.alloc(7);
     mbap.writeUInt16BE(0, 0);
@@ -169,6 +181,8 @@ export interface ModbusOptions {
   maxGap?: number;
   /** how many times to retry a refused connection */
   connectRetries?: number;
+  /** how long to wait for a write to be passed on to the inverter */
+  writeTimeoutMs?: number;
   /** base delay between connection retries */
   connectRetryDelayMs?: number;
 }
@@ -203,6 +217,7 @@ export class ModbusClient {
   private readonly maxGap: number;
   private readonly connectRetries: number;
   private readonly connectRetryDelayMs: number;
+  private readonly writeTimeoutMs: number;
 
   constructor(options: ModbusOptions) {
     this.host = options.host;
@@ -213,6 +228,8 @@ export class ModbusClient {
     this.maxGap = options.maxGap ?? 20;
     this.connectRetries = options.connectRetries ?? 6;
     this.connectRetryDelayMs = options.connectRetryDelayMs ?? 2000;
+    // a write is passed on to the inverter over RS485, which can take a while
+    this.writeTimeoutMs = options.writeTimeoutMs ?? 20000;
   }
 
   /**
@@ -237,6 +254,7 @@ export class ModbusClient {
     addresses: number[],
     deadline?: number,
     tables: TableRead[] = [],
+    ranges: Array<[number, number]> = [],
   ): Promise<Map<number, number>> {
     const result = new Map<number, number>();
     if (addresses.length === 0 && tables.length === 0) return result;
@@ -263,7 +281,28 @@ export class ModbusClient {
         }
       }
 
-      const rest = addresses.filter((address) => !handled.has(address));
+      // Ranges that have to be read exactly as they are, because the dongle
+      // rejects a request that has an invalid address in it and these blocks
+      // have gaps in them.
+      for (const [start, count] of ranges) {
+        if (deadline !== undefined && Date.now() > deadline) {
+          throw new ModbusTimeout('poll deadline exceeded');
+        }
+        try {
+          const values = await this.readRange(socket, start, count);
+          for (let i = 0; i < values.length; i++) {
+            result.set(start + i, values[i]);
+          }
+        } catch (error) {
+          if (!(error instanceof ModbusException)) throw error;
+        }
+      }
+
+      const rest = addresses.filter(
+        (address) => !handled.has(address) && !ranges.some(
+          ([start, count]) => address >= start && address < start + count,
+        ),
+      );
       for (const [start, end] of coalesce(rest, this.maxGap)) {
         let offset = start;
         while (offset <= end) {
@@ -339,7 +378,71 @@ export class ModbusClient {
     return start + count;
   }
 
-  /** Read one contiguous range of registers over an open socket. */
+  /**
+   * Write one register.
+   *
+   * Function code 6 (write single register) is the only way to set the
+   * inverter's work mode, and the dongle passes it on to the inverter over
+   * RS485 - which can take a while, so the timeout is generous.
+   */
+  async write(address: number, value: number): Promise<void> {
+    const socket = await this.connectWithRetry();
+    try {
+      const body = await request(
+        socket,
+        this.unitId,
+        FC_WRITE_SINGLE,
+        address,
+        value,
+        this.writeTimeoutMs,
+      );
+      if (body.functionCode & 0x80) {
+        throw new ModbusException(body.payload.readUInt8(0), address);
+      }
+    } finally {
+      socket.destroy();
+    }
+  }
+
+  /**
+   * Write several consecutive registers.
+   *
+   * Function code 16 (write multiple registers).
+   */
+  async writeMany(address: number, values: number[]): Promise<void> {
+    if (values.length === 0) return;
+    const socket = await this.connectWithRetry();
+    try {
+      const data = Buffer.alloc(values.length * 2);
+      values.forEach((value, index) => data.writeUInt16BE(value & 0xffff, index * 2));
+      const pdu = Buffer.concat([
+        Buffer.from([
+          FC_WRITE_MULTIPLE,
+          (address >> 8) & 0xff,
+          address & 0xff,
+          values.length & 0xff,
+          (data.length >> 8) & 0xff,
+          data.length & 0xff,
+        ]),
+        data,
+      ]);
+      const body = await requestRaw(
+        socket,
+        this.unitId,
+        pdu,
+        this.writeTimeoutMs,
+      );
+      if (body.functionCode & 0x80) {
+        throw new ModbusException(body.payload.readUInt8(0), address);
+      }
+    } finally {
+      socket.destroy();
+    }
+  }
+
+  /**
+   * Read one contiguous range of registers over an open socket.
+   */
   private async readRange(
     socket: net.Socket,
     address: number,

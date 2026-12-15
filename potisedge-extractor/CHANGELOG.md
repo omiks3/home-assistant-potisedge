@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.5.0
+
+- **The inverter can be controlled.** The dongle passes Modbus writes on to
+  the inverter, so the settings on the app's Work mode page can be read and
+  written from here. Function code 6 (write one register) and function code 16
+  (write several) are both accepted, and the value is read back to check it
+  took.
+
+  The time-based control was pinned down by matching the registers against the
+  app's own page: the charge and discharge slots, three of each, are at
+  `0x2169`-`0x2180`, and the charge and discharge powers and their SOC limits
+  are the first two registers of each slot.
+
+- **The settings are published.** `sensor.potisedge_settings` carries the whole
+  of the dongle's settings block in its attributes, so a setting changed in the
+  app can be matched to its register by looking at which one changed. The
+  settings that are known are published as sensors of their own, with names
+  like `sensor.potisedge_setting_charge_1_power`.
+
+- **Commands are taken over MQTT.** Publish a value to
+  `<prefix>/potisedge/set/<setting>` - by name, like `charge_1_power`, or by
+  address, like `0x2169` - and the setting is written. What happened is
+  published on `<prefix>/potisedge/set/result`:
+
+  ```json
+  {"ok":true,"setting":"charge_1_power","address":8553,"value":6000,"readBack":6000}
+  ```
+
+  Only the registers that hold settings may be written, and a value outside
+  what a setting will take is refused.
+
 ## 0.4.1
 
 - **The day rolls over at midnight now, not when the dongle's counter does.**
