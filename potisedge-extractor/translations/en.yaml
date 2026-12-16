@@ -42,11 +42,6 @@ configuration:
   device_name:
     name: Device name
     description: Name shown for the device in Home Assistant.
-  web_port:
-    name: Web page port
-    description: >-
-      The port the add-on's own web page is on. It shows the inverter's settings
-      and lets them be changed.
   timezone:
     name: Time zone
     description: >-

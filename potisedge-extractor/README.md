@@ -214,7 +214,10 @@ says so.
 
 ### The web page
 
-The add-on has a web page of its own, on port **8099** (`web_port`):
+The add-on has a web page of its own, on port **8099** on the host
+(`http://<the address of Home Assistant>:8099`). The port can be changed under
+the add-on's Network settings, and the add-on's **Open Web UI** button opens the
+page as well. It shows:
 
 * the settings, by name and by register, with their current values,
 * the whole of the dongle's settings block, so a setting whose address is not

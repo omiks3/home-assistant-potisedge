@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.1
+
+- **The web page's settings are corrected, so that Home Assistant accepts the
+  add-on.** The way the add-on's web page was declared was wrong - the page's
+  address has to be given as an address, not as a yes or no - and Home
+  Assistant quietly left the add-on out of its add-on store, so no update was
+  ever offered and the page never appeared. The page is on port 8099 on the
+  host, and the port can be changed under the add-on's Network settings.
+
 ## 0.6.0
 
 - **The add-on has a web page of its own**, on port 8099. It shows the
