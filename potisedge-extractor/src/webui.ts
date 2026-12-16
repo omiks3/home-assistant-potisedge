@@ -69,6 +69,11 @@ function settingsJson(registers: Map<number, number>) {
       kind: slot.kind,
       power: slot.power,
       endSoc: slot.endSoc,
+      extra: slot.extra,
+      flag: slot.flag,
+      values: [slot.power, slot.endSoc, slot.extra, slot.flag].map(
+        (address) => registers.get(address) ?? null,
+      ),
     })),
   };
 }
@@ -102,6 +107,10 @@ function page(): string {
 <div id="status" class="note">Loading...</div>
 <h2>Settings</h2>
 <table id="settings"><tbody></tbody></table>
+<h2>The time-based control slots</h2>
+<p class="note">Each slot is four registers: the power, the SOC to stop at, and
+two more whose meaning is not known yet.</p>
+<table id="slots"><tbody></tbody></table>
 <h2>Any register</h2>
 <p class="note">The whole of the dongle's settings block is 0x5014-0x50DB and the
 time-based control is 0x2169-0x2180. Writing a register the inverter does not
@@ -173,6 +182,20 @@ async function refresh() {
     block.insertAdjacentHTML('beforeend',
       '<tr><td class="num">' + hex(r.address) + '</td>' +
       '<td class="num">' + r.value + '</td></tr>');
+  }
+  const slots = $('#slots tbody');
+  slots.innerHTML = '';
+  slots.insertAdjacentHTML('beforeend',
+    '<tr><th>Slot</th><th>Power</th><th>End SOC</th>' +
+    '<th>Register</th><th>Register</th></tr>');
+  for (const s of data.slots) {
+    const what = s.kind === 'charge' ? 'Charge' : 'Discharge';
+    slots.insertAdjacentHTML('beforeend',
+      '<tr><td>' + what + ' ' + s.index + '</td>' +
+      '<td class="num">' + s.values[0] + ' <span class="note">' + hex(s.power) + '</span></td>' +
+      '<td class="num">' + s.values[1] + ' <span class="note">' + hex(s.endSoc) + '</span></td>' +
+      '<td class="num">' + s.values[2] + ' <span class="note">' + hex(s.extra) + '</span></td>' +
+      '<td class="num">' + s.values[3] + ' <span class="note">' + hex(s.flag) + '</span></td></tr>');
   }
   $('#status').textContent =
     'Updated ' + new Date().toLocaleTimeString() +

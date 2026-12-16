@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.2
+
+- **The web page shows the time-based control slots in full.** Each slot is four
+  registers - the power, the SOC to stop at, and two more whose meaning is not
+  known yet - and the page now lists all four of them for each of the six
+  slots, so a setting changed in the app can be watched as it moves.
+
 ## 0.6.1
 
 - **The web page's settings are corrected, so that Home Assistant accepts the
