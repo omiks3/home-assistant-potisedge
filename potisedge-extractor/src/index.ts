@@ -16,8 +16,10 @@ import {
   GRID_PARAMETERS,
   SETTINGS,
   SETTINGS_BLOCK,
+  registerToTime,
   settingByAddress,
   settingFields,
+  timeToRegister,
 } from './control';
 import {checkTarget, startWebUi} from './webui';
 import {
@@ -156,7 +158,15 @@ async function main(): Promise<void> {
     }
     const address = checked.address;
     try {
-      await modbus.write(address, Math.round(value));
+      // a time is given as HH:MM and packed into the register the way the
+      // inverter keeps it - the hour in the high byte and the minute in the
+      // low one, for the time-based control slots
+      const setting = settingByAddress(address);
+      const toWrite =
+        setting?.time === true
+          ? timeToRegister(setting.timeFormat ?? 'hhmm', Math.round(value))
+          : Math.round(value);
+      await modbus.write(address, toWrite);
       // read it back fresh, to be sure it took
       const readBack = (await modbus.read([address])).get(address);
       console.log(
@@ -204,6 +214,11 @@ async function main(): Promise<void> {
   // Entities from earlier versions of the add-on are taken off the broker, so
   // Home Assistant does not keep showing sensors that no longer exist.
   for (const name of RETIRED_FIELDS) publisher.retire(name);
+  // and the two text entities that were the dongle's own copy of the first
+  // slot's times: the real ones are the inverter's own registers now
+  for (const name of ['slot1_start_time', 'slot1_end_time']) {
+    publisher.retire(name, 'text');
+  }
 
   // The settings are published as sensors as well, so that they can be seen
   // and changed from Home Assistant.
@@ -437,11 +452,9 @@ async function main(): Promise<void> {
           if (value === undefined) continue;
           publisher.publishControl(name, setting, value);
           if (setting.time) {
-            const hours = Math.floor(value / 100);
-            const minutes = value % 100;
             publisher.publishSettingTime(
               name,
-              `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`,
+              registerToTime(setting.timeFormat ?? 'hhmm', value),
             );
           }
         }

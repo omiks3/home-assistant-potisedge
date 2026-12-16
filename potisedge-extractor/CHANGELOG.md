@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.0
+
+- **The times of the time-based control are in Home Assistant, and they can be
+  changed from it.** The app's Work mode page has six windows - a charge slot
+  and a discharge slot, three of each - and each has a start and an end, so
+  twelve times. They are kept by the inverter in its own registers at
+  `0x2102`-`0x210F`, with the hour in the high byte and the minute in the low
+  one, so 10:15 is 2575. All twelve are published as text entities now, and
+  they can be set from Home Assistant or from an automation - which is what
+  the wholesale market needs.
+
+  A window with the app's Frequency set to *Once* fires and then the times
+  are gone again: that is the inverter's own behaviour, and it is how the
+  times were found - the ones that had fired read zero, and the ones that had
+  not still held their values.
+
+- **A window that has fired no longer shows on the web page as a time of
+  zero**, because the times are read as they are packed.
+
 ## 0.6.3
 
 - **The battery's power is right during a discharge to the grid.** The power

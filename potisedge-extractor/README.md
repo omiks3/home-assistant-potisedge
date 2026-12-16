@@ -204,13 +204,27 @@ the times, which are shown as `HH:MM`:
 | `number.potisedge_setting_discharge_1_power` | the power slot 1 discharges with |
 | `number.potisedge_setting_charge_1_end_soc` | the SOC slot 1 stops charging at |
 | `number.potisedge_setting_discharge_1_end_soc` | the SOC slot 1 stops discharging at |
-| `text.potisedge_setting_slot1_start_time` | the time slot 1 starts |
-| `text.potisedge_setting_slot1_end_time` | the time slot 1 ends |
+| `text.potisedge_setting_charge_1_start_time` | the time charge slot 1 starts |
+| `text.potisedge_setting_charge_1_end_time` | the time charge slot 1 ends |
+| `text.potisedge_setting_discharge_1_start_time` | the time discharge slot 1 starts |
+| `text.potisedge_setting_discharge_1_end_time` | the time discharge slot 1 ends |
 
-and the same for slots 2 and 3. They can be set from the Home Assistant
-interface, or by an automation - which is what the wholesale market needs:
-switch the inverter between charging from the grid and feeding it when the price
-says so.
+and the same for slots 2 and 3 - twelve times in all. They can be set from the
+Home Assistant interface, or by an automation - which is what the wholesale
+market needs: switch the inverter between charging from the grid and feeding it
+when the price says so.
+
+A time is written as `HH:MM` and packed into the register the way the inverter
+keeps it: the hour in the high byte and the minute in the low one, so 10:15 is
+2575. The inverter keeps the times in its own registers at `0x2102`-`0x210F`,
+five register groups of four: a register that is not known and then the four
+times of the slot - the charge slot's start and end, and the discharge slot's
+start and end.
+
+**A window that is set to *Once* fires and then the times are gone again.**
+That is the inverter's own behaviour, and it is why a schedule that has been
+running does not show up in the registers afterwards. Set the **Frequency** to
+*Daily* in the app for a schedule that is to repeat.
 
 ### The web page
 

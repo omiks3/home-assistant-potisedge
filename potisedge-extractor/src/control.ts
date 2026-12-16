@@ -60,6 +60,16 @@ export interface Setting {
   step?: number;
   /** a time of day, shown as HH:MM and written as HHMM */
   time?: boolean;
+  /**
+   * How the time is packed into the register.
+   *
+   *  - `hhmm` - the hour in the hundreds and the minute in the tens: 10:15
+   *    is 1015.
+   *  - `packed` - the hour in the high byte and the minute in the low one:
+   *    10:15 is 2575.  This is how the inverter keeps the times of its
+   *    time-based control slots.
+   */
+  timeFormat?: 'hhmm' | 'packed';
   /** the values it can be set to, for a drop down */
   options?: string[];
   /** what is known about it */
@@ -87,6 +97,57 @@ export const SLOTS: Array<{
   {index: 3, kind: 'charge', power: 0x2179, endSoc: 0x217a, extra: 0x217b, flag: 0x217c},
   {index: 3, kind: 'discharge', power: 0x217d, endSoc: 0x217e, extra: 0x217f, flag: 0x2180},
 ];
+
+/**
+ * The times of the time-based control, in the inverter's own registers.
+ *
+ * They are at `0x2102`-`0x210F`, in five register groups: a register for
+ * something else and then the four times - the charge slot's start and end,
+ * and the discharge slot's start and end.
+ *
+ * The app's Work mode page showed 11:11, 12:12 and so on, and the registers
+ * held 2827, 3084, 5397, 5654: the hour in the high byte and the minute in
+ * the low one, so 10:15 is 2575.  A window with the Frequency set to *Once*
+ * fires and then the times are gone again, which is how they were found: the
+ * ones that had fired read zero, and the ones that had not still held their
+ * values.
+ */
+export const SLOT_TIMES: Array<{
+  index: number;
+  kind: 'charge' | 'discharge';
+  start: number;
+  end: number;
+}> = [
+  {index: 1, kind: 'charge', start: 0x2102, end: 0x2103},
+  {index: 1, kind: 'discharge', start: 0x2104, end: 0x2105},
+  {index: 2, kind: 'charge', start: 0x2107, end: 0x2108},
+  {index: 2, kind: 'discharge', start: 0x2109, end: 0x210a},
+  {index: 3, kind: 'charge', start: 0x210c, end: 0x210d},
+  {index: 3, kind: 'discharge', start: 0x210e, end: 0x210f},
+];
+
+/**
+ * Pack a time into a register.
+ *
+ * `hhmm` is the hour in the hundreds and the minute in the tens; `packed` is
+ * the hour in the high byte and the minute in the low one.
+ */
+export function timeToRegister(format: 'hhmm' | 'packed', hhmm: number): number {
+  const hour = Math.floor(hhmm / 100);
+  const minute = hhmm % 100;
+  if (format === 'packed') return hour * 256 + minute;
+  return hour * 100 + minute;
+}
+
+/** The time a register holds, as HH:MM. */
+export function registerToTime(
+  format: 'hhmm' | 'packed',
+  value: number,
+): string {
+  const hour = format === 'packed' ? Math.floor(value / 256) : Math.floor(value / 100);
+  const minute = format === 'packed' ? value % 256 : value % 100;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
 
 /**
  * The grid protection parameters, as the app's Grid Parameters page shows them.
@@ -207,24 +268,36 @@ SETTINGS['slot1_end_soc_discharge'] = {
   step: 1,
   note: "The dongle's view of the discharge slot's SOC limit",
 };
-SETTINGS['slot1_start_time'] = {
-  address: 0x5032,
-  name: 'Start time',
-  time: true,
-  min: 0,
-  max: 2359,
-  step: 1,
-  note: 'The time the first slot starts',
-};
-SETTINGS['slot1_end_time'] = {
-  address: 0x5034,
-  name: 'End time',
-  time: true,
-  min: 0,
-  max: 2359,
-  step: 1,
-  note: 'The time the first slot ends',
-};
+
+/**
+ * The times of the six slots, in the inverter's own registers.
+ *
+ * They are the ones the app's Work mode page shows, and they can be changed
+ * from Home Assistant like any other setting.
+ */
+for (const slot of SLOT_TIMES) {
+  const what = slot.kind === 'charge' ? 'Charge' : 'Discharge';
+  SETTINGS[`${slot.kind}_${slot.index}_start_time`] = {
+    address: slot.start,
+    name: `${what} time ${slot.index} start time`,
+    time: true,
+    timeFormat: 'packed',
+    min: 0,
+    max: 2359,
+    step: 1,
+    note: `The time the ${what.toLowerCase()} slot ${slot.index} starts`,
+  };
+  SETTINGS[`${slot.kind}_${slot.index}_end_time`] = {
+    address: slot.end,
+    name: `${what} time ${slot.index} end time`,
+    time: true,
+    timeFormat: 'packed',
+    min: 0,
+    max: 2359,
+    step: 1,
+    note: `The time the ${what.toLowerCase()} slot ${slot.index} ends`,
+  };
+}
 
 /**
  * The work mode - self-consumption, feed-in priority or back-up - and the
@@ -250,6 +323,9 @@ export const SETTINGS_BLOCK = {
 export const WRITABLE_BLOCKS: Array<{base: number; count: number}> = [
   {base: SETTINGS_BLOCK.base, count: SETTINGS_BLOCK.count},
   {base: 0x2169, count: 0x18},
+  // the twelve times of the time-based control, in pairs.  The registers
+  // between them - which are not known - are left out on purpose.
+  ...SLOT_TIMES.map((slot) => ({base: slot.start, count: 2})),
 ];
 
 /**

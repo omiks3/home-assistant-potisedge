@@ -11,11 +11,11 @@ test('a setting that can be written by name can be written', () => {
 });
 
 test('a time is checked against the range a time can have', () => {
-  assert.strictEqual(checkTarget('slot1_start_time', 301).error, undefined);
-  assert.ok(checkTarget('slot1_start_time', 2359).error === undefined);
+  assert.strictEqual(checkTarget('charge_1_start_time', 301).error, undefined);
+  assert.ok(checkTarget('charge_1_start_time', 2359).error === undefined);
   // 24:00 is not a time
-  assert.ok(checkTarget('slot1_start_time', 2400).error !== undefined);
-  assert.ok(checkTarget('slot1_start_time', 9999).error !== undefined);
+  assert.ok(checkTarget('charge_1_start_time', 2400).error !== undefined);
+  assert.ok(checkTarget('charge_1_start_time', 9999).error !== undefined);
 });
 
 test('a setting that may not be written is refused, however it is named', () => {

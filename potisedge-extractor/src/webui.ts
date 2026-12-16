@@ -16,6 +16,7 @@ import {
   SETTINGS_BLOCK,
   SLOTS,
   isWritable,
+  registerToTime,
   settingByAddress,
   settingByName,
 } from './control';
@@ -34,18 +35,27 @@ export interface WebUiOptions {
 
 /** The settings, ready for the page. */
 function settingsJson(registers: Map<number, number>) {
-  const named = Object.entries(SETTINGS).map(([name, setting]) => ({
-    name,
-    label: setting.name,
-    address: setting.address,
-    unit: setting.unit ?? '',
-    min: setting.min,
-    max: setting.max,
-    step: setting.step,
-    time: setting.time ?? false,
-    note: setting.note ?? '',
-    value: registers.get(setting.address) ?? null,
-  }));
+  const named = Object.entries(SETTINGS).map(([name, setting]) => {
+    const value = registers.get(setting.address) ?? null;
+    return {
+      name,
+      label: setting.name,
+      address: setting.address,
+      unit: setting.unit ?? '',
+      min: setting.min,
+      max: setting.max,
+      step: setting.step,
+      time: setting.time ?? false,
+      // the time as it is written, so the page does not have to know how the
+      // inverter packs it
+      timeText:
+        setting.time === true && value !== null
+          ? registerToTime(setting.timeFormat ?? 'hhmm', value)
+          : null,
+      note: setting.note ?? '',
+      value,
+    };
+  });
   const readOnly = GRID_PARAMETERS.map((parameter) => ({
     name: parameter.name,
     label: parameter.note,
@@ -128,13 +138,6 @@ const $ = (s) => document.querySelector(s);
 const hex = (n) => '0x' + n.toString(16).toUpperCase().padStart(4, '0');
 let settings = null;
 
-function timeText(value) {
-  if (value === null || value === undefined) return '';
-  const n = Number(value);
-  const h = Math.floor(n / 100), m = n % 100;
-  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
-}
-
 async function refresh() {
   const data = await (await fetch('/api/settings')).json();
   settings = data;
@@ -144,7 +147,7 @@ async function refresh() {
     '<tr><th>Setting</th><th>Register</th><th>Value</th><th>Set</th></tr>');
   for (const s of data.named) {
     const id = 'set-' + s.name;
-    const shown = s.time ? timeText(s.value) : (s.value ?? '');
+    const shown = s.time ? (s.timeText ?? '') : (s.value ?? '');
     body.insertAdjacentHTML('beforeend',
       '<tr><td>' + s.label + '<div class="note">' + s.note + '</div></td>' +
       '<td class="num">' + hex(s.address) + '</td>' +

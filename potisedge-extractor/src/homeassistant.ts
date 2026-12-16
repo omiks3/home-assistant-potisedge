@@ -234,14 +234,34 @@ export class HomeAssistantPublisher {
    * entity, and an empty state payload clears the retained value.  If the
    * broker connection is not up yet the removal waits for it.
    */
-  retire(name: string): void {
-    this.retired.add(name);
-    if (this.connected) this.publishRetirement(name);
+  retire(name: string, platform: 'sensor' | 'number' | 'text' = 'sensor'): void {
+    this.retired.add(`${platform}/${name}`);
+    if (this.connected) this.publishRetirement(`${platform}/${name}`);
   }
 
   private publishRetirement(name: string): void {
-    this.client.publish(this.stateTopic(name), '', {retain: true, qos: 0});
-    this.client.publish(this.discoveryTopic(name), '', {retain: true, qos: 1});
+    const [platform, entity] = name.split('/');
+    if (platform === 'sensor') {
+      this.client.publish(this.stateTopic(entity), '', {retain: true, qos: 0});
+      this.client.publish(this.discoveryTopic(entity), '', {retain: true, qos: 1});
+    } else {
+      // a number or a text entity: the state of a time is on its own topic
+      this.client.publish(
+        `${this.config.mqttPrefix}/potisedge/setting_${entity}/state`,
+        '',
+        {retain: true, qos: 0},
+      );
+      this.client.publish(
+        `${this.config.mqttPrefix}/potisedge/setting_${entity}/time`,
+        '',
+        {retain: true, qos: 0},
+      );
+      this.client.publish(
+        `${this.config.discoveryPrefix}/${platform}/potisedge_setting_${entity}/config`,
+        '',
+        {retain: true, qos: 1},
+      );
+    }
     console.log(`removed the retired entity ${name}`);
   }
 
