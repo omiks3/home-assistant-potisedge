@@ -211,12 +211,18 @@ SETTINGS['slot1_start_time'] = {
   address: 0x5032,
   name: 'Start time',
   time: true,
+  min: 0,
+  max: 2359,
+  step: 1,
   note: 'The time the first slot starts',
 };
 SETTINGS['slot1_end_time'] = {
   address: 0x5034,
   name: 'End time',
   time: true,
+  min: 0,
+  max: 2359,
+  step: 1,
   note: 'The time the first slot ends',
 };
 

@@ -290,6 +290,12 @@ export function checkTarget(target: string, value: number): {
 } {
   const named = settingByName(target);
   if (named) {
+    // even a setting we know by name may not be one that may be written -
+    // the grid protection parameters are read only, and the command channel
+    // and the web page both have to refuse them
+    if (!isWritable(named.address)) {
+      return {error: `${addressToHex(named.address)} may not be written`};
+    }
     if (named.min !== undefined && value < named.min) {
       return {error: `${named.name} cannot be below ${named.min}`};
     }

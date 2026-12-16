@@ -30,6 +30,16 @@ const STUCK_POLLS = 8;
 const stuck = new Map<string, number>();
 
 /**
+ * The last direction each field was going in: 1 up, -1 down, 0 unknown.
+ *
+ * The battery's power is the one that needs it: when the inverter pushes more
+ * than 3276.7 W to the grid the power register overflows and its sign is no
+ * good, but the battery does not change direction between two polls, so the
+ * last reading that was not zero says which way it is going.
+ */
+const lastDirection = new Map<string, number>();
+
+/**
  * Check a value against the previous one and keep the old value if the new
  * one cannot be real.
  *
@@ -45,14 +55,21 @@ export function saneValue(
   if (!rules) return value;
   const previous = lastValues.get(field.name);
 
+  /** Take the value as it is, and remember it */
+  const accept = (taken: number): number => {
+    lastValues.set(field.name, taken);
+    if (taken !== 0) lastDirection.set(field.name, Math.sign(taken));
+    stuck.delete(field.name);
+    return taken;
+  };
+
   /** The value cannot be real - keep the old one, unless it has been a while */
   const reject = (): number | undefined => {
     const count = (stuck.get(field.name) ?? 0) + 1;
     if (count >= STUCK_POLLS) {
       // it has been rejected for too long - take it as it is
       stuck.delete(field.name);
-      lastValues.set(field.name, value);
-      return value;
+      return accept(value);
     }
     stuck.set(field.name, count);
     return previous;
@@ -76,6 +93,23 @@ export function saneValue(
         expected > 1 &&
         Math.abs(Math.abs(value) - expected) > expected * rules.product.tolerance
       ) {
+        // The power register is 16 bits and signed, so it can only carry
+        // +/-3276.7 W.  When the inverter pushes more than that to the grid its
+        // own value overflows: on 16-12, with 5.3 kW going to the grid, it
+        // read 53070 - which read as a signed number is -1246.6 W, the wrong
+        // size and the wrong sign.  Throwing the reading away leaves the
+        // sensor stuck on its last value for the whole export, which is
+        // exactly when it matters most.
+        //
+        // The voltage and the current still say how much is flowing, so the
+        // size can be worked out from those.  Only the direction has to come
+        // from somewhere else: the state of charge falls while the battery is
+        // discharging, and the last good reading knows which way it was going.
+        const direction = directionOf(field);
+        const limit = field.plausible?.[1] ?? Infinity;
+        if (direction !== 0 && expected <= limit) {
+          return accept(expected * direction);
+        }
         return rejectHard();
       }
     }
@@ -95,8 +129,7 @@ export function saneValue(
     return reject();
   }
   if (previous === undefined) {
-    lastValues.set(field.name, value);
-    return value;
+    return accept(value);
   }
   const step = value - previous;
   let allowedDrop = false;
@@ -122,7 +155,21 @@ export function saneValue(
   }
   stuck.delete(field.name);
   lastValues.set(field.name, value);
+  if (value !== 0) lastDirection.set(field.name, Math.sign(value));
   return value;
+}
+
+/**
+ * Which way the battery is going: 1 when it is discharging, -1 when it is
+ * charging, 0 when that cannot be told.
+ *
+ * The last reading that was not zero says which way it was going then, and a
+ * battery does not change direction between one poll and the next - so that is
+ * the sign to use when the power register has overflowed and its own sign is
+ * no good.
+ */
+function directionOf(field: Field): number {
+  return lastDirection.get(field.name) ?? 0;
 }
 
 /** Forget the history of one field, so the next value is taken as it is. */
@@ -130,10 +177,12 @@ export function resetSanity(fieldName?: string): void {
   if (fieldName === undefined) {
     lastValues.clear();
     stuck.clear();
+    lastDirection.clear();
     return;
   }
   lastValues.delete(fieldName);
   stuck.delete(fieldName);
+  lastDirection.delete(fieldName);
 }
 
 /** The last good value of every field, so it can be saved and restored. */

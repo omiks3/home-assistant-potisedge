@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.3
+
+- **The battery's power is right during a discharge to the grid.** The power
+  register is 16 bits and signed, so it can only carry +/-3276.7 W. When the
+  inverter pushes more than that to the grid - which is what a discharge to
+  the grid is for - its own value overflows and comes out with the wrong size
+  and the wrong sign: 53070, which reads as -1246.6 W. The add-on used to
+  throw that reading away, which left the sensor stuck on its last value for
+  the whole export. It is worked out from the pack voltage and the current
+  now, with the direction taken from the last reading that was not zero.
+
+- **A setting that may not be written is refused by name as well as by
+  address.** The grid protection parameters were already refused both ways,
+  but a setting known by name was only checked against its own limits. Being
+  known by name is not a licence to write it.
+
+- **A time is checked against the range a time can have**, so a value that is
+  not a time is refused before it reaches the inverter.
+
 ## 0.6.2
 
 - **The web page shows the time-based control slots in full.** Each slot is four
