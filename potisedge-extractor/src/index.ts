@@ -16,11 +16,10 @@ import {
   GRID_PARAMETERS,
   SETTINGS,
   SETTINGS_BLOCK,
-  isWritable,
   settingByAddress,
-  settingByName,
   settingFields,
 } from './control';
+import {checkTarget, startWebUi} from './webui';
 import {
   FIELDS,
   EXTRA_ADDRESSES,
@@ -135,10 +134,50 @@ async function main(): Promise<void> {
   });
 
   /**
-   * Apply a command for the inverter.
+   * Write a setting on the inverter.
    *
-   * The command is either the name of a setting - "charge_1_power" - or the
-   * address of a register - "0x5037" or "20535".  The value is the payload.
+   * The setting is named - "charge_1_power" - or given by its register -
+   * "0x5037" or "20535".  Only the registers that hold settings may be
+   * written, so a mistyped address cannot change something else.
+   */
+  async function writeSetting(
+    target: string,
+    value: number,
+  ): Promise<{
+    ok: boolean;
+    error?: string;
+    value?: number;
+    readBack?: number;
+    address?: number;
+  }> {
+    const checked = checkTarget(target, value);
+    if (checked.error || checked.address === undefined) {
+      return {ok: false, error: checked.error ?? 'no setting was named'};
+    }
+    const address = checked.address;
+    try {
+      await modbus.write(address, Math.round(value));
+      // read it back fresh, to be sure it took
+      const readBack = (await modbus.read([address])).get(address);
+      console.log(
+        `set 0x${address.toString(16)} (${settingByAddress(address)?.name ?? 'a register'}) ` +
+          `to ${value}, it reads ${readBack}`,
+      );
+      return {
+        ok: true,
+        value: Math.round(value),
+        readBack,
+        address,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`could not set 0x${address.toString(16)}: ${message}`);
+      return {ok: false, error: message, value: Math.round(value), address};
+    }
+  }
+
+  /**
+   * Apply a command for the inverter, from the MQTT command channel.
    */
   async function applyCommand(name: string, payload: string): Promise<void> {
     const value = Number(payload.trim());
@@ -146,64 +185,21 @@ async function main(): Promise<void> {
       publisher.publishResult({ok: false, error: `"${payload}" is not a number`});
       return;
     }
-    let address: number | undefined;
-    let setting: string | undefined;
-    const known = settingByName(name);
-    if (known) {
-      address = known.address;
-      setting = name;
-    } else if (/^0x[0-9a-f]+$/i.test(name)) {
-      address = parseInt(name, 16);
-    } else if (/^\d+$/.test(name)) {
-      address = parseInt(name, 10);
-    }
-    if (address === undefined) {
-      publisher.publishResult({ok: false, error: `there is no setting "${name}"`});
-      return;
-    }
-    if (!isWritable(address)) {
-      publisher.publishResult({
-        ok: false,
-        error: `0x${address.toString(16)} is not a setting that may be written`,
-      });
-      return;
-    }
-    const known2 = known ?? settingByAddress(address);
-    if (known2?.min !== undefined && value < known2.min) {
-      publisher.publishResult({
-        ok: false,
-        error: `${known2.name} cannot be below ${known2.min}`,
-      });
-      return;
-    }
-    if (known2?.max !== undefined && value > known2.max) {
-      publisher.publishResult({
-        ok: false,
-        error: `${known2.name} cannot be above ${known2.max}`,
-      });
-      return;
-    }
-    try {
-      await modbus.write(address, Math.round(value));
-      // read it back fresh, to be sure it took
-      const readBack = (await modbus.read([address])).get(address);
-      console.log(
-        `set 0x${address.toString(16)} (${known2?.name ?? 'a register'}) to ` +
-          `${value}, it reads ${readBack}`,
-      );
-      publisher.publishResult({
-        ok: true,
-        setting: setting ?? name,
-        address: address,
-        value: Math.round(value),
-        readBack,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.error(`could not set 0x${address.toString(16)}: ${message}`);
-      publisher.publishResult({ok: false, address, value, error: message});
-    }
+    const result = await writeSetting(name, value);
+    publisher.publishResult({
+      ...result,
+      setting: name,
+      address: result.address,
+    });
   }
+
+  // The web page, so the settings can be seen and changed without Home
+  // Assistant.
+  startWebUi({
+    port: config.webPort ?? 8099,
+    registers: () => lastRaw,
+    write: (target, value) => writeSetting(target, value),
+  });
 
   // Entities from earlier versions of the add-on are taken off the broker, so
   // Home Assistant does not keep showing sensors that no longer exist.
@@ -430,6 +426,23 @@ async function main(): Promise<void> {
           if (JSON.stringify(settings) !== lastSettings) {
             lastSettings = JSON.stringify(settings);
             publisher.publishSettings(settings);
+          }
+        }
+
+        // The settings that can be changed, as entities Home Assistant can
+        // write to: a number for the powers and the SOC limits, a box for the
+        // times.
+        for (const [name, setting] of Object.entries(SETTINGS)) {
+          const value = raw.get(setting.address);
+          if (value === undefined) continue;
+          publisher.publishControl(name, setting, value);
+          if (setting.time) {
+            const hours = Math.floor(value / 100);
+            const minutes = value % 100;
+            publisher.publishSettingTime(
+              name,
+              `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`,
+            );
           }
         }
       }

@@ -1,6 +1,6 @@
 name: 'PotisEdge Extractor'
 description: 'Extracts data from an iPotisEdge IPS inverter over local Modbus TCP and sends it to Home Assistant over MQTT.'
-version: '0.5.2'
+version: '0.6.0'
 stage: 'stable'
 slug: 'potisedge-extractor'
 url: 'https://github.com/omiks3/home-assistant-potisedge/tree/main/potisedge-extractor'
@@ -18,6 +18,12 @@ init: false
 services:
   - mqtt:need
 
+# The add-on's own web page, where the inverter's settings can be seen and
+# changed.
+ports:
+  8099/tcp: 8099
+webui: true
+
 options:
   potisedge_host: ''
   potisedge_port: 502
@@ -30,6 +36,7 @@ options:
   discovery_prefix: 'homeassistant'
   device_name: 'PotisEdge IPS-6K-L120-S'
   timezone: ''
+  web_port: 8099
 
 schema:
   potisedge_host: str
@@ -43,3 +50,4 @@ schema:
   discovery_prefix: str
   device_name: str
   timezone: str?
+  web_port: int(1,65535)

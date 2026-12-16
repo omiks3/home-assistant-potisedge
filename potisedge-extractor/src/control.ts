@@ -1,8 +1,8 @@
 /**
- * Controlling the inverter.
+ * The inverter's settings.
  *
- * The dongle passes Modbus writes on to the inverter, so the settings the
- * vendor app's Work mode page shows can be read and written from here:
+ * The dongle passes Modbus writes on to the inverter, so the settings on the
+ * app's Work mode page can be read and written from here:
  *
  *   * function code 6 (write one register) and function code 16 (write
  *     several) are both accepted by the dongle, and the value is read back
@@ -25,18 +25,22 @@
  *   0x2169  6000   the charge power of slot 1
  *   0x216A  100    the charge end SOC of slot 1
  *   0x216B  600
- *   0x216C  0      a flag
+ *   0x216C  0      read only - the inverter will not take a value here
  *   0x216D  6000   the discharge power of slot 1
  *   0x216E  10     the discharge end SOC of slot 1
  *   0x216F  400
- *   0x2170  0      a flag
+ *   0x2170  0      read only
  *
- * and the same four registers again every eight, for slots 2 and 3.
+ * and the same four registers again every eight, for slots 2 and 3.  The
+ * times are in the dongle's own block, in HHMM:
+ *
+ *   0x5032  0      the start time of the first slot
+ *   0x5034  0      the end time of the first slot
  *
  * The work mode itself - self-consumption, feed-in priority, back-up - and the
  * "charge by grid" and "time based control" switches have not been pinned down
- * yet, so the whole of the 0x5000 block is published and can be written by
- * address.
+ * yet, so the whole of the dongle's settings block is published and can be
+ * written by address.
  */
 import type {Field} from './registers';
 
@@ -52,6 +56,12 @@ export interface Setting {
   min?: number;
   /** the highest value the inverter will take */
   max?: number;
+  /** how much the value moves by */
+  step?: number;
+  /** a time of day, shown as HH:MM and written as HHMM */
+  time?: boolean;
+  /** the values it can be set to, for a drop down */
+  options?: string[];
   /** what is known about it */
   note?: string;
 }
@@ -60,7 +70,7 @@ export interface Setting {
  * The time-based control: a charge slot and a discharge slot, three of each.
  *
  * Each slot is four registers: the power, the SOC to stop at, and two more
- * whose meaning is not known yet.
+ * that the inverter will not take a value for.
  */
 export const SLOTS: Array<{
   index: number;
@@ -86,22 +96,23 @@ export const SLOTS: Array<{
  *
  * Matched against the app's page (16-12 05:41) by the values it shows:
  *
- *   app: Frequency High Loss Level_L1 52 Hz        0x5022 holds 5200
- *        Frequency Low loss Level_L1 47 Hz         0x2110 holds 47
- *        Voltage Low Loss Level_L1 180 V          0x5063 holds 1800
- *        Voltage Low Loss Level_L2 70 V           0x1A33 holds 700
+ *   app: Frequency High Loss Level L1 52 Hz           0x5022 holds 5200
+ *        Frequency Low loss Level L1 47 Hz            0x2110 holds 47
+ *        Voltage Low Loss Level L1 180 V             0x5063 holds 1800
+ *        Voltage Low Loss Level L2 70 V              0x1A33 holds 700
  *        First Connect Power Gradient 17 %/min    0x5019 holds 17
  *        Reconnect Power Gradient 17 %/min        0x5029 holds 17
- *        Grid First Connection Voltage High 999.9 V 0x5072 holds 9999
+ *        Grid First Connection Voltage High 999.9 V  0x5072 holds 9999
  *        Grid First Connection Frequency High 99.9 Hz 0x5070 holds 9990
  *        Grid Reconnection Voltage High 253 V     0x5027 holds 2530
  *        Grid Reconnection Voltage Low 195.5 V    0x5028 holds 1955
- *        Grid Reconnection Frequency High 50.15 Hz 0x5014 holds 5015
- *        Frequency High Loss Time L1 200 ms      0x501D holds 200
+ *        Grid Reconnection Frequency High 50.15 Hz   0x5014 holds 5015
+ *        Frequency High Loss Time L1 200 ms          0x501D holds 200
+ *        Voltage Low Loss Time L1 11000 ms       0x504F holds 110 (100 ms)
  *
  * The ones the app shows that are not in the dongle's map at all - the voltage
  * high loss levels, the loss times and the reconnection frequency low limit -
- * the app keeps them in the cloud.
+ * the app keeps in the cloud.
  */
 export const GRID_PARAMETERS: Array<{
   name: string;
@@ -151,20 +162,23 @@ export const SETTINGS: Record<string, Setting> = {};
 
 for (const slot of SLOTS) {
   const prefix = `${slot.kind}_${slot.index}`;
+  const what = slot.kind === 'charge' ? 'Charge' : 'Discharge';
   SETTINGS[`${prefix}_power`] = {
     address: slot.power,
-    name: `Charge power of slot ${slot.index}`,
+    name: `${what} power of slot ${slot.index}`,
     unit: 'W',
     min: 0,
     max: 6000,
+    step: 100,
     note: 'The power the slot charges or discharges with',
   };
   SETTINGS[`${prefix}_end_soc`] = {
     address: slot.endSoc,
-    name: `End SOC of slot ${slot.index}`,
+    name: `${what} end SOC of slot ${slot.index}`,
     unit: '%',
     min: 0,
     max: 100,
+    step: 1,
     note: 'The state of charge the slot stops at',
   };
 }
@@ -181,6 +195,7 @@ SETTINGS['slot1_end_soc_charge'] = {
   unit: '%',
   min: 0,
   max: 100,
+  step: 1,
   note: "The dongle's view of the charge slot's SOC limit",
 };
 SETTINGS['slot1_end_soc_discharge'] = {
@@ -189,26 +204,37 @@ SETTINGS['slot1_end_soc_discharge'] = {
   unit: '%',
   min: 0,
   max: 100,
+  step: 1,
   note: "The dongle's view of the discharge slot's SOC limit",
 };
 SETTINGS['slot1_start_time'] = {
   address: 0x5032,
   name: 'Start time',
-  unit: 'HHMM',
-  min: 0,
-  max: 2359,
-  note: 'The time the slot starts',
+  time: true,
+  note: 'The time the first slot starts',
 };
 SETTINGS['slot1_end_time'] = {
   address: 0x5034,
   name: 'End time',
-  unit: 'HHMM',
-  min: 0,
-  max: 2359,
-  note: 'The time the slot ends',
+  time: true,
+  note: 'The time the first slot ends',
 };
 
-/** The whole of the dongle's settings block, which is where the work mode is. */
+/**
+ * The work mode - self-consumption, feed-in priority or back-up - and the
+ * "charge by grid" and "time based control" switches.
+ *
+ * Their addresses have not been found yet.  Flip one in the app and watch
+ * `sensor.potisedge_settings` to see which register moves; the web page lists
+ * them all, so a register can be written by address in the meantime.
+ */
+export const WORK_MODE_OPTIONS = [
+  'Self-consumption mode',
+  'Feed-in priority mode',
+  'Back-up mode',
+];
+
+/** The whole of the dongle's settings block, which is where the mode is. */
 export const SETTINGS_BLOCK = {
   base: 0x5014,
   count: 0xc8,
@@ -241,7 +267,8 @@ export function settingByAddress(address: number): Setting | undefined {
  * May this register be written?
  *
  * Only the blocks that hold settings, so that a mistyped address cannot
- * change something else on the inverter.
+ * change something else on the inverter.  The grid protection parameters are
+ * read only whatever else is allowed.
  */
 export function isWritable(address: number): boolean {
   if (READ_ONLY.includes(address)) return false;

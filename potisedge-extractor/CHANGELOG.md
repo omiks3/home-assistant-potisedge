@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0
+
+- **The add-on has a web page of its own**, on port 8099. It shows the
+  inverter's settings - the ones whose meaning is known by name, and the whole
+  of the dongle's settings block by register - and lets them be changed. Any
+  register in the settings blocks can be written by its number, which is how a
+  setting whose address is not known yet can still be found and changed.
+
+  The page has no password of its own, so keep it on the network you trust.
+
+- **The settings can be changed from Home Assistant.** The ones that can be
+  changed are published as entities Home Assistant can write to: a number for
+  the powers and the SOC limits, and a text box for the times, which are shown
+  as `HH:MM`. So an automation can switch the inverter between charging from
+  the grid and feeding it, which is what the wholesale market wants.
+
+  The grid protection parameters - the ones on the app's Grid Parameters page -
+  are read only, and both the command channel and the web page refuse them.
+
 ## 0.5.2
 
 - **Every daily counter now starts the day at zero.** The battery's daily

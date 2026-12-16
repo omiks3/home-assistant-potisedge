@@ -6,6 +6,7 @@
  */
 import mqtt, {MqttClient} from 'mqtt';
 import type {Field} from './registers';
+import type {Setting} from './control';
 import {redactUrl, type Config} from './config';
 
 const DEVICE_IDENTIFIER = 'ipotisedge_ips6k_l120_s';
@@ -63,6 +64,56 @@ export class HomeAssistantPublisher {
       if (!name || name === 'result') return;
       this.onCommand?.(name, payload.toString());
     });
+  }
+
+  /**
+   * Publish a setting as a number or a text entity, so that it can be changed
+   * from Home Assistant.
+   *
+   * A number entity has a slider and a text entity a box, which is what a time
+   * wants: the times are shown as HH:MM and written as HHMM.
+   */
+  publishControl(name: string, setting: Setting, value: number | undefined): void {
+    if (!this.connected) return;
+    const platform = setting.time ? 'text' : 'number';
+    const topic = `${this.config.discoveryPrefix}/${platform}/potisedge_setting_${name}/config`;
+    if (this.discovered.has(`control-${name}`)) return;
+    this.discovered.add(`control-${name}`);
+    const config: Record<string, unknown> = {
+      name: `PotisEdge ${setting.name}`,
+      unique_id: `${DEVICE_IDENTIFIER}_setting_${name}`,
+      object_id: `${DEVICE_IDENTIFIER}_setting_${name}`,
+      state_topic: setting.time
+        ? `${this.config.mqttPrefix}/potisedge/setting_${name}/time`
+        : `${this.config.mqttPrefix}/potisedge/setting_${name}/state`,
+      command_topic: `${this.config.mqttPrefix}/potisedge/set/${name}`,
+      device: {
+        identifiers: [DEVICE_IDENTIFIER],
+        name: this.config.deviceName,
+        manufacturer: 'iPotisEdge',
+        model: 'IPS-6K-L120-S',
+      },
+      description: setting.note ?? setting.name,
+    };
+    if (setting.time) {
+      config.command_template = "{{ value | replace(':','') }}";
+    } else {
+      config.min = setting.min ?? 0;
+      config.max = setting.max ?? 6000;
+      config.step = setting.step ?? 1;
+      if (setting.unit) config.unit_of_measurement = setting.unit;
+    }
+    this.client.publish(topic, JSON.stringify(config), {retain: true, qos: 1});
+  }
+
+  /** Publish a time of day as HH:MM, for the text entities. */
+  publishSettingTime(name: string, text: string): void {
+    if (!this.connected) return;
+    this.client.publish(
+      `${this.config.mqttPrefix}/potisedge/setting_${name}/time`,
+      text,
+      {retain: true, qos: 0},
+    );
   }
 
   /** The topic a command for the inverter is published to. */

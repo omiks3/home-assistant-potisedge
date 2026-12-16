@@ -192,6 +192,40 @@ address (`0x2169`) - and the result is published on
 Only the registers that hold settings may be written, so a mistyped address
 cannot change something else on the inverter.
 
+### From Home Assistant
+
+The settings that can be changed are published as entities Home Assistant can
+write to - a **number** for the powers and the SOC limits, and a **text** box for
+the times, which are shown as `HH:MM`:
+
+| Entity | Setting |
+|---|---|
+| `number.potisedge_setting_charge_1_power` | the power slot 1 charges with |
+| `number.potisedge_setting_discharge_1_power` | the power slot 1 discharges with |
+| `number.potisedge_setting_charge_1_end_soc` | the SOC slot 1 stops charging at |
+| `number.potisedge_setting_discharge_1_end_soc` | the SOC slot 1 stops discharging at |
+| `text.potisedge_setting_slot1_start_time` | the time slot 1 starts |
+| `text.potisedge_setting_slot1_end_time` | the time slot 1 ends |
+
+and the same for slots 2 and 3. They can be set from the Home Assistant
+interface, or by an automation - which is what the wholesale market needs:
+switch the inverter between charging from the grid and feeding it when the price
+says so.
+
+### The web page
+
+The add-on has a web page of its own, on port **8099** (`web_port`):
+
+* the settings, by name and by register, with their current values,
+* the whole of the dongle's settings block, so a setting whose address is not
+  known yet can still be found and changed,
+* a box for writing any register in the settings blocks by its number.
+
+The page has no password of its own, so keep it on the network you trust.
+
+The grid protection parameters - the ones on the app's Grid Parameters page -
+are read only: the command channel and the web page both refuse them.
+
 ### The grid protection parameters
 
 The app has a **Grid Parameters** page - the grid protection settings, the

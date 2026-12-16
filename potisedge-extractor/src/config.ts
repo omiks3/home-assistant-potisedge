@@ -37,6 +37,8 @@ export interface Config {
    * the container's own time is used.
    */
   timezone?: string;
+  /** The port the add-on's own web page is on */
+  webPort?: number;
   /**
    * The supervisor's token, given to the add-on when `homeassistant_api` is
    * set in config.yaml.  It is used once, to ask Home Assistant what time
@@ -57,6 +59,7 @@ interface AddonOptions {
   discovery_prefix?: string;
   device_name?: string;
   timezone?: string;
+  web_port?: string | number;
 }
 
 function readOptionsFile(): AddonOptions {
@@ -176,6 +179,7 @@ export function loadConfig(): Config {
       (pick('device_name', 'DEVICE_NAME') as string | undefined) ??
       'PotisEdge IPS-6K-L120-S',
     timezone: pick('timezone', 'POTISEDGE_TIMEZONE') as string | undefined,
+    webPort: asNumber(pick('web_port', 'WEB_PORT'), 8099),
     supervisorToken: env.SUPERVISOR_TOKEN,
   };
 }
