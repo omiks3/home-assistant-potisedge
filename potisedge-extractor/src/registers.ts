@@ -109,6 +109,10 @@ export const RETIRED_FIELDS = [
   'ac_couple_voltage', // a typo in an early version
   'grid_current',      // never worked
   'daily_energy',      // a duplicate of load_daily_energy
+  // the dongle's own copy of the first slot's times: the real ones are the
+  // inverter's own registers now, and are published as text entities
+  'setting_slot1_start_time',
+  'setting_slot1_end_time',
 ];
 
 /**

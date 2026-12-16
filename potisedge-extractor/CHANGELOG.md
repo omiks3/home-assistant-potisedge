@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+- **The two sensors that were the dongle's own copy of the first slot's times
+  are taken off Home Assistant**, now that the real times - the inverter's own
+  registers - are published as text entities.
+
 ## 0.7.0
 
 - **The times of the time-based control are in Home Assistant, and they can be
