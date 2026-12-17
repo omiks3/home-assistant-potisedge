@@ -60,6 +60,10 @@ export interface Setting {
   step?: number;
   /** a time of day, shown as HH:MM and written as HHMM */
   time?: boolean;
+  /** a switch: 0 or 1, published as a switch entity rather than a number */
+  switch?: boolean;
+  /** an icon for a switch entity */
+  icon?: string;
   /**
    * How the time is packed into the register.
    *
@@ -320,8 +324,26 @@ for (const slot of SLOT_TIMES) {
 }
 
 /**
+ * The switches that say how the inverter may behave.
+ *
+ * "Charge by Grid" lets a charge window charge the battery from the grid; with
+ * it off a charge window does nothing (found 18-12 by turning it on in the
+ * app: 0x2115 went 0 -> 1, and the next charge window charged at 6 kW).
+ */
+SETTINGS['charge_by_grid'] = {
+  address: 0x2115,
+  name: 'Charge by Grid',
+  switch: true,
+  icon: 'mdi:transmission-tower-import',
+  min: 0,
+  max: 1,
+  step: 1,
+  note: 'Whether a charge window may charge the battery from the grid',
+};
+
+/**
  * The work mode - self-consumption, feed-in priority or back-up - and the
- * "charge by grid" and "time based control" switches.
+ * "time based control" switch.
  *
  * Their addresses have not been found yet.  Flip one in the app and watch
  * `sensor.potisedge_settings` to see which register moves; the web page lists
@@ -346,6 +368,8 @@ export const WRITABLE_BLOCKS: Array<{base: number; count: number}> = [
   // the twelve times of the time-based control, in pairs.  The registers
   // between them - which are not known - are left out on purpose.
   ...SLOT_TIMES.map((slot) => ({base: slot.start, count: 2})),
+  // the switches that have been found in the inverter's own block
+  {base: 0x2115, count: 1},
 ];
 
 /**

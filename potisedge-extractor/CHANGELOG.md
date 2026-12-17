@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.1
+
+- **The "Charge by Grid" switch is in Home Assistant**: `switch.potisedge_setting_charge_by_grid`
+  (register `0x2115`, 0 or 1). With it off a charge window does nothing; with
+  it on the charge window charged from the grid at 6 kW. It was found by
+  turning the switch on in the app and pressing SET - the register went 0 to 1
+  - and it is now writable by name like the other settings.
+
+- **The web page no longer wipes what you are typing.** It used to rebuild
+  every row every 5 seconds, so a time box lost its contents as you typed.
+  Now the rows are built once and only the values are updated, and a box you
+  have edited or are focused on is left alone until you press Write (or
+  Enter). The page has been restyled as well: cards, a sticky table header, a
+  toggle for the switch settings, and a grid for the whole settings block.
+
 ## 0.8.0
 
 - **A switch to charge or discharge now.** `switch.potisedge_discharge_now`

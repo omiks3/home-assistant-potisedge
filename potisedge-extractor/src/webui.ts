@@ -46,6 +46,8 @@ function settingsJson(registers: Map<number, number>) {
       max: setting.max,
       step: setting.step,
       time: setting.time ?? false,
+      switch: setting.switch ?? false,
+      icon: setting.icon ?? '',
       // the time as it is written, so the page does not have to know how the
       // inverter packs it
       timeText:
@@ -97,135 +99,398 @@ function page(): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PotisEdge</title>
 <style>
-  :root { color-scheme: light dark; }
-  body { font-family: system-ui, sans-serif; margin: 0; padding: 1rem;
-         max-width: 60rem; }
-  h1 { font-size: 1.3rem; margin: 0 0 1rem; }
-  h2 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; }
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --text: #1b1f24;
+    --muted: #6b7280;
+    --line: #e3e6ea;
+    --accent: #2563eb;
+    --ok: #15803d;
+    --bad: #b91c1c;
+    --input: #f7f8fa;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1217;
+      --card: #181c23;
+      --text: #e7e9ee;
+      --muted: #8b93a3;
+      --line: #2a303b;
+      --accent: #5b8dff;
+      --ok: #4ade80;
+      --bad: #f87171;
+      --input: #11151b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 1.25rem 1rem 3rem;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 78rem; margin: 0 auto; }
+  header {
+    display: flex; align-items: baseline; gap: .75rem; flex-wrap: wrap;
+    margin: 0 .25rem 1rem;
+  }
+  h1 { font-size: 1.35rem; margin: 0; letter-spacing: -.01em; }
+  #status { color: var(--muted); font-size: .85rem; }
+  h2 {
+    font-size: .82rem; text-transform: uppercase; letter-spacing: .07em;
+    color: var(--muted); font-weight: 650; margin: 1.6rem .25rem .55rem;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; overflow: hidden;
+  }
   table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid #8884; }
-  th { font-weight: 600; }
-  td.num { text-align: right; font-variant-numeric: tabular-nums; }
-  input { width: 6rem; padding: .2rem .3rem; }
-  button { padding: .2rem .6rem; }
-  .note { opacity: .7; font-size: .85rem; }
-  .ok { color: #2a7; } .bad { color: #c44; }
+  th, td { text-align: left; padding: .55rem .8rem; }
+  thead th {
+    font-size: .75rem; text-transform: uppercase; letter-spacing: .05em;
+    color: var(--muted); font-weight: 600;
+    border-bottom: 1px solid var(--line); background: var(--card);
+    position: sticky; top: 0; z-index: 1;
+  }
+  tbody tr + tr td { border-top: 1px solid var(--line); }
+  tbody tr:hover td { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums;
+                   white-space: nowrap; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+          font-size: .85em; color: var(--muted); }
+  .label { font-weight: 550; }
+  .sub { color: var(--muted); font-size: .8rem; margin-top: .1rem; }
+  .unit { color: var(--muted); font-size: .85em; margin-left: .15rem; }
+  .row { display: flex; gap: .4rem; align-items: center; justify-content: flex-end; }
+  input {
+    font: inherit; color: var(--text); background: var(--input);
+    border: 1px solid var(--line); border-radius: 7px;
+    padding: .35rem .5rem; width: 6.5rem; text-align: right;
+    font-variant-numeric: tabular-nums;
+    transition: border-color .12s, box-shadow .12s;
+  }
+  input:focus {
+    outline: none; border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  button {
+    font: inherit; font-weight: 550; font-size: .88rem;
+    color: #fff; background: var(--accent); border: 0;
+    border-radius: 7px; padding: .35rem .75rem; cursor: pointer;
+    transition: opacity .12s;
+  }
+  button:hover { opacity: .88; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.ghost {
+    background: transparent; color: var(--text);
+    border: 1px solid var(--line);
+  }
+  .toggle {
+    display: inline-flex; align-items: center; gap: .45rem;
+    background: transparent; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 999px;
+    padding: .25rem .6rem .25rem .4rem; font-weight: 500;
+  }
+  .toggle .dot {
+    width: .95rem; height: .95rem; border-radius: 50%;
+    background: var(--line); transition: background .15s;
+  }
+  .toggle.on { color: var(--text); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+  .toggle.on .dot { background: var(--ok); }
+  .result { font-size: .78rem; margin-left: .4rem; min-width: 3.5rem; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  form#raw { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center;
+             padding: .8rem; }
+  form#raw input { width: 8rem; text-align: left; }
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  }
+  .grid .cell {
+    display: flex; justify-content: space-between; gap: .5rem;
+    padding: .35rem .8rem; border-bottom: 1px solid var(--line);
+    font-variant-numeric: tabular-nums;
+  }
+  .grid .cell:nth-child(odd) { border-right: 1px solid var(--line); }
+  .slotcount { color: var(--muted); font-size: .8rem; }
+  @media (max-width: 640px) {
+    td.num, th.num { display: none; }
+    input { width: 5.5rem; }
+  }
 </style>
 </head>
 <body>
-<h1>PotisEdge inverter</h1>
-<div id="status" class="note">Loading...</div>
+<div class="wrap">
+<header>
+  <h1>PotisEdge inverter</h1>
+  <span id="status">Loading...</span>
+</header>
+
 <h2>Settings</h2>
-<table id="settings"><tbody></tbody></table>
+<div class="card">
+  <table id="settings">
+    <thead><tr><th>Setting</th><th class="num">Register</th><th class="num">Value</th><th></th></tr></thead>
+    <tbody></tbody>
+  </table>
+</div>
+
 <h2>The time-based control slots</h2>
-<p class="note">Each slot is four registers: the power, the SOC to stop at, and
-two more whose meaning is not known yet.</p>
-<table id="slots"><tbody></tbody></table>
+<div class="card">
+  <table id="slots">
+    <thead><tr><th>Slot</th><th class="num">Power</th><th class="num">End SOC</th>
+      <th class="num">Register 3</th><th class="num">Register 4</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</div>
+
 <h2>Any register</h2>
-<p class="note">The whole of the dongle's settings block is 0x5014-0x50DB and the
-time-based control is 0x2169-0x2180. Writing a register the inverter does not
-know will be refused by it.</p>
-<form id="raw">
-  <input id="rawaddr" placeholder="0x5014" size="8">
-  <input id="rawvalue" placeholder="value" size="8">
-  <button type="submit">Write</button>
-  <span id="rawresult" class="note"></span>
-</form>
-<h2>The whole settings block</h2>
-<table id="block"><tbody></tbody></table>
+<div class="card">
+  <p class="sub" style="margin:.8rem .8rem 0">
+    The dongle's settings block is 0x5014-0x50DB; the time-based control is
+    0x2169-0x2180. A register the inverter does not know will be refused.
+  </p>
+  <form id="raw">
+    <input id="rawaddr" placeholder="0x5014">
+    <input id="rawvalue" placeholder="value">
+    <button type="submit">Write</button>
+    <span id="rawresult" class="result"></span>
+  </form>
+</div>
+
+<h2>The whole settings block <span class="slotcount" id="blockcount"></span></h2>
+<div class="card">
+  <div class="grid" id="block"></div>
+</div>
+</div>
 <script>
-const $ = (s) => document.querySelector(s);
-const hex = (n) => '0x' + n.toString(16).toUpperCase().padStart(4, '0');
-let settings = null;
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  function hex(n) { return '0x' + n.toString(16).toUpperCase().padStart(4, '0'); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+    });
+  }
+  var built = false;
+  var rows = {};       // setting name -> { valueEl, input, resultEl, toggleEl, meta }
+  var slotCells = [];  // [td, td, td, td] per slot
+  var roCells = [];    // the read-only value spans
+  var blockCells = {}; // address -> span
+  var latest = null;
 
-async function refresh() {
-  const data = await (await fetch('/api/settings')).json();
-  settings = data;
-  const body = $('#settings tbody');
-  body.innerHTML = '';
-  body.insertAdjacentHTML('beforeend',
-    '<tr><th>Setting</th><th>Register</th><th>Value</th><th>Set</th></tr>');
-  for (const s of data.named) {
-    const id = 'set-' + s.name;
-    const shown = s.time ? (s.timeText ?? '') : (s.value ?? '');
-    body.insertAdjacentHTML('beforeend',
-      '<tr><td>' + s.label + '<div class="note">' + s.note + '</div></td>' +
-      '<td class="num">' + hex(s.address) + '</td>' +
-      '<td class="num" id="' + id + '-value">' + shown + '</td>' +
-      '<td><input id="' + id + '" value="' + shown + '"' +
-      (s.time ? ' placeholder="HH:MM"' : (s.min !== undefined ? ' min="' + s.min + '" max="' + s.max + '" step="' + (s.step || 1) + '"' : '')) +
-      '> <button data-name="' + s.name + '">Write</button>' +
-      '<span class="note" id="' + id + '-result"></span></td></tr>');
-  }
-  for (const s of data.readOnly) {
-    body.insertAdjacentHTML('beforeend',
-      '<tr><td>' + s.label + '</td><td class="num">' + hex(s.address) + '</td>' +
-      '<td class="num">' + (s.value ?? '') + ' ' + s.unit + '</td>' +
-      '<td class="note">read only</td></tr>');
-  }
-  for (const b of document.querySelectorAll('#settings button')) {
-    b.onclick = async () => {
-      const name = b.dataset.name;
-      const input = document.getElementById('set-' + name);
-      const value = settings.named.find((s) => s.name === name);
-      let raw = input.value.trim();
-      if (value.time) raw = raw.replace(':', '');
-      const res = await write(name, Number(raw));
-      const span = document.getElementById('set-' + name + '-result');
-      span.textContent = res.ok ? 'written' : res.error;
-      span.className = res.ok ? 'ok' : 'bad';
-      setTimeout(refresh, 500);
-    };
-  }
-  const block = $('#block tbody');
-  block.innerHTML = '';
-  block.insertAdjacentHTML('beforeend',
-    '<tr><th>Register</th><th>Value</th></tr>');
-  for (const r of data.block) {
-    block.insertAdjacentHTML('beforeend',
-      '<tr><td class="num">' + hex(r.address) + '</td>' +
-      '<td class="num">' + r.value + '</td></tr>');
-  }
-  const slots = $('#slots tbody');
-  slots.innerHTML = '';
-  slots.insertAdjacentHTML('beforeend',
-    '<tr><th>Slot</th><th>Power</th><th>End SOC</th>' +
-    '<th>Register</th><th>Register</th></tr>');
-  for (const s of data.slots) {
-    const what = s.kind === 'charge' ? 'Charge' : 'Discharge';
-    slots.insertAdjacentHTML('beforeend',
-      '<tr><td>' + what + ' ' + s.index + '</td>' +
-      '<td class="num">' + s.values[0] + ' <span class="note">' + hex(s.power) + '</span></td>' +
-      '<td class="num">' + s.values[1] + ' <span class="note">' + hex(s.endSoc) + '</span></td>' +
-      '<td class="num">' + s.values[2] + ' <span class="note">' + hex(s.extra) + '</span></td>' +
-      '<td class="num">' + s.values[3] + ' <span class="note">' + hex(s.flag) + '</span></td></tr>');
-  }
-  $('#status').textContent =
-    'Updated ' + new Date().toLocaleTimeString() +
-    ' - ' + data.named.length + ' settings, ' + data.block.length + ' registers';
-}
+  function build(data) {
+    var body = $('#settings tbody');
+    data.named.forEach(function (s) {
+      var tr = document.createElement('tr');
+      var nameTd = document.createElement('td');
+      nameTd.innerHTML = '<div class="label">' + esc(s.label) + '</div>' +
+        (s.note ? '<div class="sub">' + esc(s.note) + '</div>' : '');
+      var regTd = document.createElement('td');
+      regTd.className = 'num mono';
+      regTd.textContent = hex(s.address);
+      var valTd = document.createElement('td');
+      valTd.className = 'num';
+      var valueSpan = document.createElement('span');
+      valTd.appendChild(valueSpan);
+      if (s.unit) {
+        var u = document.createElement('span');
+        u.className = 'unit'; u.textContent = s.unit;
+        valTd.appendChild(u);
+      }
+      var setTd = document.createElement('td');
+      var row = { valueEl: valueSpan, meta: s };
+      if (s.switch) {
+        var tog = document.createElement('button');
+        tog.type = 'button';
+        tog.className = 'toggle';
+        tog.innerHTML = '<span class="dot"></span><span class="togtext"></span>';
+        tog.onclick = function () {
+          var want = row.on ? 0 : 1;
+          tog.disabled = true;
+          write(s.name, want).then(function (res) {
+            tog.disabled = false;
+            if (!res.ok) showResult(row, res.error, false);
+            refresh();
+          });
+        };
+        row.toggleEl = tog;
+        row.togText = tog.querySelector('.togtext');
+        setTd.appendChild(tog);
+      } else {
+        var input = document.createElement('input');
+        input.type = 'text';
+        input.placeholder = s.time ? 'HH:MM' : '';
+        input.inputMode = s.time ? 'numeric' : 'decimal';
+        input.addEventListener('input', function () { input.dataset.dirty = '1'; });
+        input.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') { e.preventDefault(); doWrite(row); }
+        });
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'Write';
+        btn.onclick = function () { doWrite(row); };
+        var res = document.createElement('span');
+        res.className = 'result';
+        row.input = input;
+        row.button = btn;
+        row.resultEl = res;
+        var wrap = document.createElement('span');
+        wrap.className = 'row';
+        wrap.appendChild(input); wrap.appendChild(btn); wrap.appendChild(res);
+        setTd.appendChild(wrap);
+      }
+      tr.appendChild(nameTd); tr.appendChild(regTd); tr.appendChild(valTd); tr.appendChild(setTd);
+      body.appendChild(tr);
+      rows[s.name] = row;
+    });
 
-async function write(target, value) {
-  const res = await fetch('/api/set', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({target, value}),
-  });
-  return await res.json();
-}
+    // read-only grid parameters
+    data.readOnly.forEach(function (s) {
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td><div class="label">' + esc(s.label) + '</div></td>' +
+        '<td class="num mono">' + hex(s.address) + '</td>' +
+        '<td class="num"><span class="roval"></span><span class="unit">' +
+        esc(s.unit) + '</span></td>' +
+        '<td class="num sub">read only</td>';
+      body.appendChild(tr);
+      roCells.push(tr.querySelector('.roval'));
+    });
 
-$('#raw').onsubmit = async (e) => {
-  e.preventDefault();
-  const target = $('#rawaddr').value.trim();
-  const value = Number($('#rawvalue').value);
-  const res = await write(target, value);
-  $('#rawresult').textContent = res.ok ? 'written' : res.error;
-  $('#rawresult').className = res.ok ? 'ok' : 'bad';
-  setTimeout(refresh, 500);
-};
+    // slots
+    var slotsBody = $('#slots tbody');
+    data.slots.forEach(function (s) {
+      var tr = document.createElement('tr');
+      var what = s.kind === 'charge' ? 'Charge' : 'Discharge';
+      tr.innerHTML = '<td class="label">' + what + ' ' + s.index + '</td>' +
+        '<td class="num"></td><td class="num"></td>' +
+        '<td class="num"></td><td class="num"></td>';
+      var tds = tr.querySelectorAll('td');
+      slotCells.push(tds);
+      slotsBody.appendChild(tr);
+    });
 
-refresh();
-setInterval(refresh, 5000);
+    // block
+    var grid = $('#block');
+    data.block.forEach(function (r) {
+      var cell = document.createElement('div');
+      cell.className = 'cell';
+      var a = document.createElement('span'); a.className = 'mono'; a.textContent = hex(r.address);
+      var v = document.createElement('span'); v.textContent = r.value;
+      cell.appendChild(a); cell.appendChild(v);
+      grid.appendChild(cell);
+      blockCells[r.address] = v;
+    });
+    built = true;
+  }
+
+  function showResult(row, text, ok) {
+    if (!row.resultEl) return;
+    row.resultEl.textContent = text;
+    row.resultEl.className = 'result ' + (ok ? 'ok' : 'bad');
+  }
+
+  function doWrite(row) {
+    var s = row.meta;
+    var raw = row.input.value.trim();
+    if (s.time) raw = raw.replace(':', '');
+    var value = Number(raw);
+    if (raw === '' || !isFinite(value)) {
+      showResult(row, 'not a number', false);
+      return;
+    }
+    row.button.disabled = true;
+    write(s.name, value).then(function (res) {
+      row.button.disabled = false;
+      if (res.ok) {
+        delete row.input.dataset.dirty;
+        showResult(row, 'written', true);
+      } else {
+        showResult(row, res.error || 'failed', false);
+      }
+      refresh();
+    });
+  }
+
+  function apply(data) {
+    latest = data;
+    if (!built) build(data);
+    data.named.forEach(function (s) {
+      var row = rows[s.name];
+      if (!row) return;
+      var shown = s.time ? (s.timeText || '') : (s.value == null ? '' : String(s.value));
+      if (s.switch) {
+        row.on = !!s.value;
+        row.toggleEl.classList.toggle('on', row.on);
+        row.togText.textContent = row.on ? 'on' : 'off';
+        row.valueEl.textContent = row.on ? 'on' : 'off';
+      } else {
+        row.valueEl.textContent = shown;
+        var editing = document.activeElement === row.input;
+        if (!editing && row.input.dataset.dirty !== '1' && row.input.value !== shown) {
+          row.input.value = shown;
+        }
+      }
+    });
+    data.readOnly.forEach(function (s, i) {
+      var cell = roCells[i];
+      if (!cell) return;
+      var shown = s.value == null ? '' : String(s.value);
+      if (cell.textContent !== shown) cell.textContent = shown;
+    });
+    data.slots.forEach(function (s, i) {
+      var tds = slotCells[i];
+      if (!tds) return;
+      var regs = [s.power, s.endSoc, s.extra, s.flag];
+      for (var c = 0; c < 4; c++) {
+        tds[c + 1].innerHTML = esc(s.values[c]) +
+          ' <span class="mono">' + hex(regs[c]) + '</span>';
+      }
+    });
+    data.block.forEach(function (r) {
+      var v = blockCells[r.address];
+      if (v && v.textContent !== String(r.value)) v.textContent = r.value;
+    });
+    $('#blockcount').textContent = '(' + data.block.length + ' registers)';
+    $('#status').textContent = 'Updated ' + new Date().toLocaleTimeString() +
+      ' - ' + data.named.length + ' settings';
+  }
+
+  function write(target, value) {
+    return fetch('/api/set', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({target: target, value: value}),
+    }).then(function (r) { return r.json(); }).catch(function (e) {
+      return {ok: false, error: String(e)};
+    });
+  }
+
+  function refresh() {
+    return fetch('/api/settings').then(function (r) { return r.json(); })
+      .then(apply).catch(function () {
+        $('#status').textContent = 'the add-on is not answering';
+      });
+  }
+
+  $('#raw').onsubmit = function (e) {
+    e.preventDefault();
+    var target = $('#rawaddr').value.trim();
+    var value = Number($('#rawvalue').value);
+    var out = $('#rawresult');
+    write(target, value).then(function (res) {
+      out.textContent = res.ok ? 'written' : (res.error || 'failed');
+      out.className = 'result ' + (res.ok ? 'ok' : 'bad');
+      refresh();
+    });
+  };
+
+  refresh();
+  setInterval(refresh, 8000);
+})();
 </script>
 </body>
 </html>`;

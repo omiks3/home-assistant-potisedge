@@ -75,7 +75,11 @@ export class HomeAssistantPublisher {
    */
   publishControl(name: string, setting: Setting, value: number | undefined): void {
     if (!this.connected) return;
-    const platform = setting.time ? 'text' : 'number';
+    const platform = setting.time
+      ? 'text'
+      : setting.switch === true
+        ? 'switch'
+        : 'number';
     const topic = `${this.config.discoveryPrefix}/${platform}/potisedge_setting_${name}/config`;
     if (this.discovered.has(`control-${name}`)) return;
     this.discovered.add(`control-${name}`);
@@ -97,12 +101,19 @@ export class HomeAssistantPublisher {
     };
     if (setting.time) {
       config.command_template = "{{ value | replace(':','') }}";
+    } else if (setting.switch === true) {
+      config.payload_on = '1';
+      config.payload_off = '0';
+      config.state_on = '1';
+      config.state_off = '0';
+      if (setting.icon) config.icon = setting.icon;
     } else {
       config.min = setting.min ?? 0;
       config.max = setting.max ?? 6000;
       config.step = setting.step ?? 1;
       if (setting.unit) config.unit_of_measurement = setting.unit;
     }
+    // a switch's state is published by the setting's sensor field as "0"/"1"
     this.client.publish(topic, JSON.stringify(config), {retain: true, qos: 1});
   }
 
