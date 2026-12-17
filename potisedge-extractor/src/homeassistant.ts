@@ -116,6 +116,44 @@ export class HomeAssistantPublisher {
     );
   }
 
+  /**
+   * Publish a switch that turns a charge or discharge window on and off.
+   *
+   * The state is whether a window is open now; the command opens one that
+   * starts at the current minute, or closes the one that is open.
+   */
+  publishSwitch(name: string, label: string, on: boolean, icon: string): void {
+    if (!this.connected) return;
+    const topic = `${this.config.mqttPrefix}/potisedge/${name}/state`;
+    this.client.publish(topic, on ? 'ON' : 'OFF', {retain: true, qos: 0});
+    if (this.discovered.has(`switch-${name}`)) return;
+    this.discovered.add(`switch-${name}`);
+    const config: Record<string, unknown> = {
+      name: `PotisEdge ${label}`,
+      unique_id: `${DEVICE_IDENTIFIER}_${name}`,
+      object_id: `${DEVICE_IDENTIFIER}_${name}`,
+      state_topic: topic,
+      command_topic: this.commandTopic(name),
+      payload_on: 'ON',
+      payload_off: 'OFF',
+      state_on: 'ON',
+      state_off: 'OFF',
+      icon,
+      device: {
+        identifiers: [DEVICE_IDENTIFIER],
+        name: this.config.deviceName,
+        manufacturer: 'iPotisEdge',
+        model: 'IPS-6K-L120-S',
+      },
+      description: `${label} without waiting for a scheduled time`,
+    };
+    this.client.publish(
+      `${this.config.discoveryPrefix}/switch/potisedge_${name}/config`,
+      JSON.stringify(config),
+      {retain: true, qos: 1},
+    );
+  }
+
   /** The topic a command for the inverter is published to. */
   commandTopic(name: string): string {
     return `${this.config.mqttPrefix}/potisedge/set/${name}`;

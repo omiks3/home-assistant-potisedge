@@ -20,6 +20,7 @@ import {
   settingByAddress,
   settingFields,
   timeToRegister,
+  windowOpen,
 } from './control';
 import {checkTarget, startWebUi} from './webui';
 import {
@@ -187,9 +188,39 @@ async function main(): Promise<void> {
   }
 
   /**
+   * Turn a charge or discharge window on now, or off.
+   *
+   * The inverter runs its windows from its own clock, and a window whose
+   * start is the current minute opens at once: so "on" writes the start as
+   * the current time and the end as the end of the day.  "Off" clears both,
+   * which stops a window that is running.
+   */
+  async function applyNowSwitch(
+    name: 'charge_now' | 'discharge_now',
+    on: boolean,
+  ): Promise<void> {
+    const slot = name === 'charge_now' ? 'charge_1' : 'discharge_1';
+    const now = localTime(timeZone);
+    let result;
+    if (on) {
+      result = await writeSetting(`${slot}_start_time`, now.hour * 100 + now.minute);
+      if (result.ok) result = await writeSetting(`${slot}_end_time`, 2359);
+    } else {
+      result = await writeSetting(`${slot}_start_time`, 0);
+      if (result.ok) result = await writeSetting(`${slot}_end_time`, 0);
+    }
+    publisher.publishResult({...result, setting: name, action: on ? 'on' : 'off'});
+  }
+
+  /**
    * Apply a command for the inverter, from the MQTT command channel.
    */
   async function applyCommand(name: string, payload: string): Promise<void> {
+    if (name === 'charge_now' || name === 'discharge_now') {
+      const text = payload.trim().toUpperCase();
+      await applyNowSwitch(name, text === 'ON' || text === '1' || text === 'TRUE');
+      return;
+    }
     const value = Number(payload.trim());
     if (!Number.isFinite(value)) {
       publisher.publishResult({ok: false, error: `"${payload}" is not a number`});
@@ -458,6 +489,21 @@ async function main(): Promise<void> {
             );
           }
         }
+
+        // The two "now" switches: on while a window is open.
+        const nowMinutes = now.hour * 60 + now.minute;
+        publisher.publishSwitch(
+          'charge_now',
+          'Charge now',
+          windowOpen(raw.get(0x2102) ?? 0, raw.get(0x2103) ?? 0, nowMinutes),
+          'mdi:battery-charging',
+        );
+        publisher.publishSwitch(
+          'discharge_now',
+          'Discharge now',
+          windowOpen(raw.get(0x2104) ?? 0, raw.get(0x2105) ?? 0, nowMinutes),
+          'mdi:transmission-tower-export',
+        );
       }
       saveState({
         snapshots: Object.fromEntries(daily.snapshots),

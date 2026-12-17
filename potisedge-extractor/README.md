@@ -226,6 +226,24 @@ That is the inverter's own behaviour, and it is why a schedule that has been
 running does not show up in the registers afterwards. Set the **Frequency** to
 *Daily* in the app for a schedule that is to repeat.
 
+### Charging or discharging now
+
+A window whose start time is the current minute opens at once, so these two
+switches turn the inverter on without setting a schedule:
+
+| Entity | What it does |
+|---|---|
+| `switch.potisedge_discharge_now` | opens the discharge slot's window now - the battery feeds the grid within seconds |
+| `switch.potisedge_charge_now` | opens the charge slot's window now - the battery charges from the grid, as fast as its BMS allows |
+
+Turning one on writes the slot's start as the current time and its end as
+23:59; turning it off clears both, which stops the window within a few
+seconds. The switch shows on while the slot's window is open.
+
+Two things the inverter decides for itself: the battery will not charge at
+the full 6 kW when it is nearly full, and it will not discharge below the
+slot's end SOC.
+
 ### The web page
 
 The add-on has a web page of its own, on port **8099** on the host

@@ -149,6 +149,26 @@ export function registerToTime(
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
+/** A packed time as minutes since midnight. */
+export function packedToMinutes(value: number): number {
+  return Math.floor(value / 256) * 60 + (value % 256);
+}
+
+/**
+ * Is a window open at this minute of the day?
+ *
+ * A window with no start or no end is not set at all - the inverter clears
+ * both when a "once" window has run.
+ */
+export function windowOpen(
+  start: number,
+  end: number,
+  nowMinutes: number,
+): boolean {
+  if (start === 0 || end === 0) return false;
+  return packedToMinutes(start) <= nowMinutes && nowMinutes < packedToMinutes(end);
+}
+
 /**
  * The grid protection parameters, as the app's Grid Parameters page shows them.
  *

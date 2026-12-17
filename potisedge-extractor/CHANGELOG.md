@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.0
+
+- **A switch to charge or discharge now.** `switch.potisedge_discharge_now`
+  and `switch.potisedge_charge_now` turn a window on at the current minute -
+  the inverter starts on the minute, so it acts within seconds - and off
+  again by clearing the times, which stops it within a few seconds. The
+  window runs to 23:59, so it stays on until the switch is turned off or the
+  end of the day. The state of the switch follows whether the slot's window
+  is open now.
+
+- The hourly roll-over check now has the minutes as well as the hour, and the
+  window logic lives with the rest of the time-based control, where it is
+  tested.
+
 ## 0.7.2
 
 - **The battery's power is right when it is just over 3276.7 W.** The power
