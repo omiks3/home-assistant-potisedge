@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.2
+
+- **The battery's power is right when it is just over 3276.7 W.** The power
+  register is 16 bits and can only carry +/-3276.7 W; above that the value
+  wraps round and the sign flips. Yesterday's fix only caught the readings
+  that were *far* from what the voltage and the current said - a charge of
+  3.3 kW wrapped to +3153.6 W, close enough to the truth for the tolerance to
+  let it through with the wrong sign, and the sensor read a discharge. The
+  wrap always flips the sign, so above the limit the size is taken from the
+  voltage and the current and the register's sign is flipped.
+
 ## 0.7.1
 
 - **The two sensors that were the dongle's own copy of the first slot's times

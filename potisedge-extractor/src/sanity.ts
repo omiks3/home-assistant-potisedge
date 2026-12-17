@@ -30,16 +30,6 @@ const STUCK_POLLS = 8;
 const stuck = new Map<string, number>();
 
 /**
- * The last direction each field was going in: 1 up, -1 down, 0 unknown.
- *
- * The battery's power is the one that needs it: when the inverter pushes more
- * than 3276.7 W to the grid the power register overflows and its sign is no
- * good, but the battery does not change direction between two polls, so the
- * last reading that was not zero says which way it is going.
- */
-const lastDirection = new Map<string, number>();
-
-/**
  * Check a value against the previous one and keep the old value if the new
  * one cannot be real.
  *
@@ -58,7 +48,6 @@ export function saneValue(
   /** Take the value as it is, and remember it */
   const accept = (taken: number): number => {
     lastValues.set(field.name, taken);
-    if (taken !== 0) lastDirection.set(field.name, Math.sign(taken));
     stuck.delete(field.name);
     return taken;
   };
@@ -89,28 +78,28 @@ export function saneValue(
       const expected = Math.abs(a * b);
       // the current register reads zero while the battery is barely moving, and
       // then there is nothing to compare against
-      if (
-        expected > 1 &&
-        Math.abs(Math.abs(value) - expected) > expected * rules.product.tolerance
-      ) {
+      if (expected > 1) {
         // The power register is 16 bits and signed, so it can only carry
-        // +/-3276.7 W.  When the inverter pushes more than that to the grid its
-        // own value overflows: on 16-12, with 5.3 kW going to the grid, it
-        // read 53070 - which read as a signed number is -1246.6 W, the wrong
-        // size and the wrong sign.  Throwing the reading away leaves the
-        // sensor stuck on its last value for the whole export, which is
-        // exactly when it matters most.
-        //
-        // The voltage and the current still say how much is flowing, so the
-        // size can be worked out from those.  Only the direction has to come
-        // from somewhere else: the state of charge falls while the battery is
-        // discharging, and the last good reading knows which way it was going.
-        const direction = directionOf(field);
-        const limit = field.plausible?.[1] ?? Infinity;
-        if (direction !== 0 && expected <= limit) {
-          return accept(expected * direction);
+        // +/-3276.7 W.  Above that the inverter's own value wraps round: the
+        // true value times ten is kept in sixteen bits, so the sign flips.
+        // 5.3 kW discharging read -1246.6 W, and 3.4 kW charging read
+        // +3153.6 W.  There is no relying on the register there: use the
+        // voltage and the current for the size and flip the register's sign.
+        const limit = 32767 * field.scale;
+        const plausibleMax = field.plausible?.[1] ?? Infinity;
+        if (expected > limit) {
+          if (expected > plausibleMax) return rejectHard();
+          return accept(-Math.sign(value) * expected);
         }
-        return rejectHard();
+        if (
+          Math.abs(Math.abs(value) - expected) >
+          expected * rules.product.tolerance
+        ) {
+          // below the limit the value should agree with the voltage and the
+          // current: it does not, so it is stale or corrupt and the last good
+          // one is kept
+          return rejectHard();
+        }
       }
     }
   }
@@ -153,23 +142,7 @@ export function saneValue(
     // too big to be real - keep the last good value
     return reject();
   }
-  stuck.delete(field.name);
-  lastValues.set(field.name, value);
-  if (value !== 0) lastDirection.set(field.name, Math.sign(value));
-  return value;
-}
-
-/**
- * Which way the battery is going: 1 when it is discharging, -1 when it is
- * charging, 0 when that cannot be told.
- *
- * The last reading that was not zero says which way it was going then, and a
- * battery does not change direction between one poll and the next - so that is
- * the sign to use when the power register has overflowed and its own sign is
- * no good.
- */
-function directionOf(field: Field): number {
-  return lastDirection.get(field.name) ?? 0;
+  return accept(value);
 }
 
 /** Forget the history of one field, so the next value is taken as it is. */
@@ -177,12 +150,10 @@ export function resetSanity(fieldName?: string): void {
   if (fieldName === undefined) {
     lastValues.clear();
     stuck.clear();
-    lastDirection.clear();
     return;
   }
   lastValues.delete(fieldName);
   stuck.delete(fieldName);
-  lastDirection.delete(fieldName);
 }
 
 /** The last good value of every field, so it can be saved and restored. */
