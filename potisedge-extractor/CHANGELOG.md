@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.2
+
+- **A combined house-load sensor**: `sensor.potisedge_load_combined_total_energy`
+  and `sensor.potisedge_load_combined_daily_energy` - the normal load plus the
+  backup circuit.  The backup circuit is the larger part of the house (about
+  16 kWh a day against 1-2 kWh on the normal load), so the energy dashboard's
+  "Home" wants the two added together.
+
+- **Why the energy dashboard showed a 15 kWh spike at midnight**: the daily
+  sensors are `state_class: total`, so Home Assistant counts their reset to
+  zero as a negative change.  The `*_total_energy` sensors are
+  `total_increasing` and are the ones for the energy dashboard; the daily
+  ones are for the dashboard's own day bars only.
+
 ## 0.8.1
 
 - **The "Charge by Grid" switch is in Home Assistant**: `switch.potisedge_setting_charge_by_grid`

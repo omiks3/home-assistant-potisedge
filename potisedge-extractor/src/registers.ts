@@ -81,6 +81,13 @@ export interface Field {
   dailyFrom?: string;
   /** extra address needed to work out this field */
   extraAddresses?: number[];
+  /**
+   * This value is the sum of other fields, not a register of its own.
+   *
+   * The whole house load is the normal load plus the backup circuit, and
+   * Home Assistant's energy dashboard wants one sensor for "Home".
+   */
+  sumOf?: string[];
   description?: string;
 }
 
@@ -424,6 +431,35 @@ export const FIELDS: Field[] = [
       monotonic: true,
     },
 
+  },
+  {
+    // the whole house: the normal load plus the backup circuit.  This is the
+    // one for the energy dashboard's "Home" - the two parts separately just
+    // sum to the same thing, and the backup circuit is the larger half.
+    name: 'load_combined_total_energy',
+    address: 0,
+    kind: 'u16',
+    scale: 1,
+    unit: 'kWh',
+    deviceClass: 'energy',
+    stateClass: 'total_increasing',
+    sumOf: ['load_total_energy', 'backup_total_energy'],
+    description:
+      'Total energy consumed by the whole house: the normal load and the ' +
+      'backup circuit together. For the energy dashboard.',
+  },
+  {
+    name: 'load_combined_daily_energy',
+    address: 0,
+    kind: 'u16',
+    scale: 1,
+    unit: 'kWh',
+    deviceClass: 'energy',
+    stateClass: 'total',
+    sumOf: ['load_daily_energy', 'backup_daily_energy'],
+    description:
+      'Energy consumed by the whole house today: the normal load and the ' +
+      'backup circuit together. Resets at midnight.',
   },
   {
     name: 'grid_daily_feeder_energy',
@@ -835,3 +871,31 @@ export const FIELDS: Field[] = [
     description: 'DC link voltage',
   },
 ];
+
+/**
+ * Work out the fields that are the sum of other fields.
+ *
+ * A sum is only added when every part of it is there.  The values are rounded
+ * to the millikilowatt-hour so that 0.1 + 0.2 does not come out as
+ * 0.30000000000000004.
+ */
+export function addSums(
+  fields: Field[],
+  decoded: Map<string, number>,
+): Map<string, number> {
+  for (const field of fields) {
+    if (!field.sumOf) continue;
+    let total = 0;
+    let complete = true;
+    for (const name of field.sumOf) {
+      const value = decoded.get(name);
+      if (value === undefined) {
+        complete = false;
+        break;
+      }
+      total += value;
+    }
+    if (complete) decoded.set(field.name, Math.round(total * 1000) / 1000);
+  }
+  return decoded;
+}

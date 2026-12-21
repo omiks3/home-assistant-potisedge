@@ -31,6 +31,7 @@ import {
   HOUSE_LOAD_ADDRESS,
   HOUSE_LOAD_BACKUP_ADDRESS,
   HOUSE_LOAD_BACKUP_TABLE_BASE,
+  addSums,
   type Field,
 } from './registers';
 import {loadConfig, redactUrl} from './config';
@@ -288,7 +289,8 @@ async function main(): Promise<void> {
   }
   let pollCount = 0;
   for (const field of fields) {
-    addresses.add(field.address);
+    // a sum of other fields has no register of its own
+    if (!field.sumOf) addresses.add(field.address);
     if (field.terms) for (const term of field.terms) addresses.add(term.address);
     for (const extra of field.extraAddresses ?? []) addresses.add(extra);
   }
@@ -422,6 +424,9 @@ async function main(): Promise<void> {
           }
           decoded.set(field.name, result.value);
         }
+        // and the fields that are the sum of others - the whole house load is
+        // the normal load plus the backup circuit
+        addSums(fields, decoded);
         let published = 0;
         for (const field of fields) {
           // use the value from the map above: for the dailies it is the one
