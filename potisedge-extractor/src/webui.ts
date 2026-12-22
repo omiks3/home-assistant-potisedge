@@ -552,6 +552,13 @@ export function startWebUi(options: WebUiOptions): http.Server {
  * Work out what a setting name or address means, and what the inverter will
  * take.
  */
+function isClockTime(value: number): boolean {
+  if (!Number.isInteger(value) || value < 0 || value > 2359) return false;
+  const minute = value % 100;
+  const hour = Math.floor(value / 100);
+  return hour <= 23 && minute <= 59;
+}
+
 export function checkTarget(target: string, value: number): {
   address?: number;
   error?: string;
@@ -570,6 +577,9 @@ export function checkTarget(target: string, value: number): {
     if (named.max !== undefined && value > named.max) {
       return {error: `${named.name} cannot be above ${named.max}`};
     }
+    if (named.time === true && !isClockTime(value)) {
+      return {error: `${named.name} is not a valid HHMM time`};
+    }
     return {address: named.address};
   }
   let address: number | undefined;
@@ -587,6 +597,9 @@ export function checkTarget(target: string, value: number): {
   }
   if (known?.max !== undefined && value > known.max) {
     return {error: `${known.name} cannot be above ${known.max}`};
+  }
+  if (known?.time === true && !isClockTime(value)) {
+    return {error: `${known.name} is not a valid HHMM time`};
   }
   return {address};
 }

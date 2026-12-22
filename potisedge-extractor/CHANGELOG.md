@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.3
+
+- **A forced "now" window closes itself at the slot's end SOC.** The inverter
+  stops the battery when a charge or discharge window reaches its end SOC, but
+  it leaves the window times in place.  With a discharge window still open the
+  battery also stops supplying the house, so the house imported from the grid
+  until the window was cleared.  The add-on now remembers the windows it
+  opened, closes them when the battery reaches the slot's end SOC (also across
+  a restart), and publishes the switch off in the same poll.  A schedule set in
+  the app is not touched.
+
+- **Control writes are serialized and verified.** Polls and commands now share
+  one Modbus operation queue, so a command cannot open a second connection
+  while a poll is using the dongle.  Command processing is queued in arrival
+  order, each write is read back and retried if it did not take, the two times
+  of a "now" window are written together with function code 16, TCP connects
+  have a timeout, and empty or malformed times are refused before they reach
+  the inverter.
+
 ## 0.8.2
 
 - **A combined house-load sensor**: `sensor.potisedge_load_combined_total_energy`

@@ -174,6 +174,24 @@ export function windowOpen(
 }
 
 /**
+ * Has a battery reached the SOC limit of the window it is running in?
+ *
+ * A forced charge window stops when the battery reaches its end SOC, and a
+ * forced discharge window stops when it falls to its end SOC.  The inverter
+ * does not clear the window when that happens: while a discharge window stays
+ * open at the end SOC the battery stops supplying the house as well, so the
+ * house imports from the grid.  Closing the window returns the inverter to
+ * normal self-consumption.
+ */
+export function nowWindowReached(
+  kind: 'charge' | 'discharge',
+  soc: number,
+  endSoc: number,
+): boolean {
+  return kind === 'charge' ? soc >= endSoc : soc <= endSoc;
+}
+
+/**
  * The grid protection parameters, as the app's Grid Parameters page shows them.
  *
  * These are read only - the app's page cannot change them either - so they

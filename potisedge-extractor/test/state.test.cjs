@@ -21,6 +21,7 @@ test('the state is written and read back', () => {
     rawDailies: {grid_daily_import_energy: 91},
     snapshotDates: {grid_daily_import_energy: '2026-12-13'},
     resetDates: {grid_daily_import_energy: '2026-12-13'},
+    nowWindows: {discharge_now: {start: 4352, end: 6143}},
   });
 
   const back = loadState();
@@ -32,6 +33,7 @@ test('the state is written and read back', () => {
     '2026-12-13',
   );
   assert.strictEqual(back.resetDates.grid_daily_import_energy, '2026-12-13');
+  assert.deepStrictEqual(back.nowWindows.discharge_now, {start: 4352, end: 6143});
 
   fs.rmSync(dir, {recursive: true, force: true});
 });

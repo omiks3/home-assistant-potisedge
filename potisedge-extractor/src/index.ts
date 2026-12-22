@@ -16,6 +16,7 @@ import {
   GRID_PARAMETERS,
   SETTINGS,
   SETTINGS_BLOCK,
+  nowWindowReached,
   registerToTime,
   settingByAddress,
   settingFields,
@@ -83,6 +84,43 @@ function decodeValue(
 /** Hard limit on how long one poll may occupy the dongle. */
 const POLL_BUDGET_MS = 8000;
 
+type NowSwitchName = 'charge_now' | 'discharge_now';
+
+interface NowSwitchDefinition {
+  slot: 'charge_1' | 'discharge_1';
+  kind: 'charge' | 'discharge';
+  label: string;
+  icon: string;
+  startAddress: number;
+  endAddress: number;
+  endSocField: string;
+}
+
+const NOW_SWITCHES: Record<NowSwitchName, NowSwitchDefinition> = {
+  charge_now: {
+    slot: 'charge_1',
+    kind: 'charge',
+    label: 'Charge now',
+    icon: 'mdi:battery-charging',
+    startAddress: SETTINGS['charge_1_start_time'].address,
+    endAddress: SETTINGS['charge_1_end_time'].address,
+    endSocField: 'setting_charge_1_end_soc',
+  },
+  discharge_now: {
+    slot: 'discharge_1',
+    kind: 'discharge',
+    label: 'Discharge now',
+    icon: 'mdi:transmission-tower-export',
+    startAddress: SETTINGS['discharge_1_start_time'].address,
+    endAddress: SETTINGS['discharge_1_end_time'].address,
+    endSocField: 'setting_discharge_1_end_soc',
+  },
+};
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
  * Never poll faster than this, whatever the option says.
  *
@@ -133,8 +171,65 @@ async function main(): Promise<void> {
   /** the settings as they were last published */
   let lastSettings = '';
 
-  const publisher = new HomeAssistantPublisher(config, (name, payload) => {
-    void applyCommand(name, payload);
+  // Our own snapshot of each total, taken when the day rolls over, and the
+  // last raw value of the dongle's own daily counters.  All of it is kept on
+  // disk, so that restarting the add-on does not reset the daily counters.
+  const stored = loadState();
+  const daily = newDailyState();
+  for (const [name, value] of Object.entries(stored.snapshots)) {
+    daily.snapshots.set(name, value);
+  }
+  for (const [name, value] of Object.entries(stored.rawDailies)) {
+    daily.rawDailies.set(name, value);
+  }
+  for (const [name, value] of Object.entries(stored.snapshotDates)) {
+    daily.snapshotDates.set(name, value);
+  }
+  for (const [name, value] of Object.entries(stored.resetDates)) {
+    daily.resetDates.set(name, value);
+  }
+  for (const [name, value] of Object.entries(stored.totals)) {
+    daily.totals.set(name, value);
+  }
+  for (const [name, value] of Object.entries(stored.totalDates)) {
+    daily.totalDates.set(name, value);
+  }
+  restoreSanity(stored.values);
+
+  // The "now" windows this add-on opened, so it can close its own window
+  // when the battery reaches the slot's SOC limit.
+  const nowWindows = new Map<string, {start: number; end: number}>();
+  for (const [name, window] of Object.entries(stored.nowWindows ?? {})) {
+    nowWindows.set(name, {start: window.start, end: window.end});
+  }
+
+  function persistState(): void {
+    saveState({
+      snapshots: Object.fromEntries(daily.snapshots),
+      values: sanityHistory(),
+      rawDailies: Object.fromEntries(daily.rawDailies),
+      snapshotDates: Object.fromEntries(daily.snapshotDates),
+      resetDates: Object.fromEntries(daily.resetDates),
+      totals: Object.fromEntries(daily.totals),
+      totalDates: Object.fromEntries(daily.totalDates),
+      nowWindows: Object.fromEntries(nowWindows),
+    });
+  }
+
+  let publisher: HomeAssistantPublisher;
+  let commandQueue: Promise<void> = Promise.resolve();
+  function enqueueCommand(name: string, payload: string): void {
+    commandQueue = commandQueue
+      .then(() => applyCommand(name, payload))
+      .catch((error) => {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(`command ${name} failed: ${message}`);
+        publisher.publishResult({ok: false, error: message, setting: name});
+      });
+  }
+
+  publisher = new HomeAssistantPublisher(config, (name, payload) => {
+    enqueueCommand(name, payload);
   });
 
   /**
@@ -159,33 +254,109 @@ async function main(): Promise<void> {
       return {ok: false, error: checked.error ?? 'no setting was named'};
     }
     const address = checked.address;
-    try {
-      // a time is given as HH:MM and packed into the register the way the
-      // inverter keeps it - the hour in the high byte and the minute in the
-      // low one, for the time-based control slots
-      const setting = settingByAddress(address);
-      const toWrite =
-        setting?.time === true
-          ? timeToRegister(setting.timeFormat ?? 'hhmm', Math.round(value))
-          : Math.round(value);
-      await modbus.write(address, toWrite);
-      // read it back fresh, to be sure it took
-      const readBack = (await modbus.read([address])).get(address);
-      console.log(
-        `set 0x${address.toString(16)} (${settingByAddress(address)?.name ?? 'a register'}) ` +
-          `to ${value}, it reads ${readBack}`,
-      );
-      return {
-        ok: true,
-        value: Math.round(value),
-        readBack,
-        address,
-      };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.error(`could not set 0x${address.toString(16)}: ${message}`);
-      return {ok: false, error: message, value: Math.round(value), address};
+    // a time is given as HH:MM and packed into the register the way the
+    // inverter keeps it - the hour in the high byte and the minute in the
+    // low one, for the time-based control slots
+    const setting = settingByAddress(address);
+    const rounded = Math.round(value);
+    const toWrite =
+      setting?.time === true
+        ? timeToRegister(setting.timeFormat ?? 'hhmm', rounded)
+        : rounded;
+    let lastError = 'the write did not take';
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await modbus.write(address, toWrite);
+        // read it back fresh, to be sure it took
+        const readBack = (await modbus.read([address])).get(address);
+        if (readBack === toWrite) {
+          console.log(
+            `set 0x${address.toString(16)} (${settingByAddress(address)?.name ?? 'a register'}) ` +
+              `to ${rounded}, it reads ${readBack}`,
+          );
+          return {ok: true, value: rounded, readBack, address};
+        }
+        lastError = `read-back was ${readBack ?? 'nothing'}, expected ${toWrite}`;
+        console.error(
+          `could not set 0x${address.toString(16)} (attempt ${attempt}): ${lastError}`,
+        );
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : String(error);
+        console.error(
+          `could not set 0x${address.toString(16)} (attempt ${attempt}): ${lastError}`,
+        );
+      }
+      await wait(200);
     }
+    return {ok: false, error: lastError, value: rounded, address};
+  }
+
+  /**
+   * Write both times of a slot in one Modbus request and verify both.
+   *
+   * The start and end times are consecutive registers, so writing them with
+   * function code 16 cannot leave a half-open window behind if the second
+   * register would have failed.  The read-back is checked before a command is
+   * reported as successful.
+   */
+  async function writeSlotWindow(
+    slot: NowSwitchDefinition['slot'],
+    startHHMM: number,
+    endHHMM: number,
+  ): Promise<{
+    ok: boolean;
+    error?: string;
+    value?: number;
+    address?: number;
+    readBack?: {start: number; end: number};
+    packed?: [number, number];
+  }> {
+    const startSetting = SETTINGS[`${slot}_start_time`];
+    const endSetting = SETTINGS[`${slot}_end_time`];
+    if (
+      !startSetting ||
+      !endSetting ||
+      endSetting.address !== startSetting.address + 1
+    ) {
+      return {ok: false, error: `the times of ${slot} are not consecutive registers`};
+    }
+    const address = startSetting.address;
+    const packed: [number, number] = [
+      timeToRegister('packed', startHHMM),
+      timeToRegister('packed', endHHMM),
+    ];
+    let lastError = 'the write did not take';
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await modbus.writeMany(address, packed);
+        const read = await modbus.read([address, address + 1]);
+        const startRead = read.get(address);
+        const endRead = read.get(address + 1);
+        if (startRead === packed[0] && endRead === packed[1]) {
+          console.log(
+            `set ${slot} window to ${registerToTime('packed', packed[0])}-${registerToTime('packed', packed[1])}`,
+          );
+          return {
+            ok: true,
+            value: startHHMM,
+            address,
+            readBack: {start: startRead, end: endRead},
+            packed,
+          };
+        }
+        lastError = `read-back was ${startRead ?? 'nothing'},${endRead ?? 'nothing'}, expected ${packed[0]},${packed[1]}`;
+        console.error(
+          `could not set the ${slot} window (attempt ${attempt}): ${lastError}`,
+        );
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : String(error);
+        console.error(
+          `could not set the ${slot} window (attempt ${attempt}): ${lastError}`,
+        );
+      }
+      await wait(200);
+    }
+    return {ok: false, error: lastError, value: startHHMM, address};
   }
 
   /**
@@ -194,21 +365,34 @@ async function main(): Promise<void> {
    * The inverter runs its windows from its own clock, and a window whose
    * start is the current minute opens at once: so "on" writes the start as
    * the current time and the end as the end of the day.  "Off" clears both,
-   * which stops a window that is running.
+   * which stops a window that is running.  Both registers are written in one
+   * request, and the window is only tracked after its read-back matches.
    */
   async function applyNowSwitch(
-    name: 'charge_now' | 'discharge_now',
+    name: NowSwitchName,
     on: boolean,
   ): Promise<void> {
-    const slot = name === 'charge_now' ? 'charge_1' : 'discharge_1';
+    const sw = NOW_SWITCHES[name];
     const now = localTime(timeZone);
-    let result;
-    if (on) {
-      result = await writeSetting(`${slot}_start_time`, now.hour * 100 + now.minute);
-      if (result.ok) result = await writeSetting(`${slot}_end_time`, 2359);
-    } else {
-      result = await writeSetting(`${slot}_start_time`, 0);
-      if (result.ok) result = await writeSetting(`${slot}_end_time`, 0);
+    if (on && now.hour === 23 && now.minute === 59) {
+      publisher.publishResult({
+        ok: false,
+        error: 'a window opened at 23:59 would already be at its end',
+        setting: name,
+        action: 'on',
+      });
+      return;
+    }
+    const start = on ? now.hour * 100 + now.minute : 0;
+    const end = on ? 2359 : 0;
+    const result = await writeSlotWindow(sw.slot, start, end);
+    if (result.ok && result.packed) {
+      if (on) {
+        nowWindows.set(name, {start: result.packed[0], end: result.packed[1]});
+      } else {
+        nowWindows.delete(name);
+      }
+      persistState();
     }
     publisher.publishResult({...result, setting: name, action: on ? 'on' : 'off'});
   }
@@ -222,7 +406,12 @@ async function main(): Promise<void> {
       await applyNowSwitch(name, text === 'ON' || text === '1' || text === 'TRUE');
       return;
     }
-    const value = Number(payload.trim());
+    const text = payload.trim();
+    if (text === '') {
+      publisher.publishResult({ok: false, error: 'the value is empty'});
+      return;
+    }
+    const value = Number(text);
     if (!Number.isFinite(value)) {
       publisher.publishResult({ok: false, error: `"${payload}" is not a number`});
       return;
@@ -233,6 +422,62 @@ async function main(): Promise<void> {
       setting: name,
       address: result.address,
     });
+  }
+
+  /**
+   * Close a forced window the add-on opened when its battery has reached the
+   * slot's end SOC.
+   *
+   * The inverter stops the battery at the end SOC but leaves the window times
+   * in place.  While a discharge window is still open at the end SOC the
+   * house is supplied from the grid instead of the battery, so closing the
+   * window is what returns the inverter to normal self-consumption.  Only
+   * windows this add-on opened are tracked, so a schedule set in the app is
+   * never cleared here.
+   */
+  async function closeFinishedNowWindows(
+    raw: Map<number, number>,
+    values: Map<string, number>,
+    nowMinutes: number,
+  ): Promise<void> {
+    for (const name of Object.keys(NOW_SWITCHES) as NowSwitchName[]) {
+      const tracked = nowWindows.get(name);
+      if (!tracked) continue;
+      const sw = NOW_SWITCHES[name];
+      const start = raw.get(sw.startAddress);
+      const end = raw.get(sw.endAddress);
+      if (start === undefined || end === undefined) continue;
+      if (
+        start !== tracked.start ||
+        end !== tracked.end ||
+        !windowOpen(start, end, nowMinutes)
+      ) {
+        // The window was changed, cleared elsewhere, or has reached its end
+        // time; stop managing it.
+        nowWindows.delete(name);
+        persistState();
+        continue;
+      }
+      const soc = values.get('battery_soc');
+      const endSoc = values.get(sw.endSocField);
+      if (soc === undefined || endSoc === undefined) continue;
+      if (!nowWindowReached(sw.kind, soc, endSoc)) continue;
+      console.log(
+        `closing ${name}: battery SOC ${soc}% reached the ${sw.slot} end SOC ${endSoc}%`,
+      );
+      const result = await writeSlotWindow(sw.slot, 0, 0);
+      publisher.publishResult({...result, setting: name, action: 'auto_off'});
+      if (result.ok) {
+        raw.set(sw.startAddress, 0);
+        raw.set(sw.endAddress, 0);
+        nowWindows.delete(name);
+        persistState();
+      } else {
+        console.error(
+          `could not close ${name} automatically: ${result.error ?? 'unknown error'}`,
+        );
+      }
+    }
   }
 
   // The web page, so the settings can be seen and changed without Home
@@ -321,31 +566,6 @@ async function main(): Promise<void> {
   let lastCounter: number | undefined;
   let frozenPolls = 0;
 
-  // Our own snapshot of each total, taken when the day rolls over, and the
-  // last raw value of the dongle's own daily counters.  All of it is kept on
-  // disk, so that restarting the add-on does not reset the daily counters.
-  const stored = loadState();
-  const daily = newDailyState();
-  for (const [name, value] of Object.entries(stored.snapshots)) {
-    daily.snapshots.set(name, value);
-  }
-  for (const [name, value] of Object.entries(stored.rawDailies)) {
-    daily.rawDailies.set(name, value);
-  }
-  for (const [name, value] of Object.entries(stored.snapshotDates)) {
-    daily.snapshotDates.set(name, value);
-  }
-  for (const [name, value] of Object.entries(stored.resetDates)) {
-    daily.resetDates.set(name, value);
-  }
-  for (const [name, value] of Object.entries(stored.totals)) {
-    daily.totals.set(name, value);
-  }
-  for (const [name, value] of Object.entries(stored.totalDates)) {
-    daily.totalDates.set(name, value);
-  }
-  restoreSanity(stored.values);
-
   for (;;) {
     const started = Date.now();
     try {
@@ -428,6 +648,7 @@ async function main(): Promise<void> {
         // the normal load plus the backup circuit
         addSums(fields, decoded);
         let published = 0;
+        const saneValues = new Map<string, number>();
         for (const field of fields) {
           // use the value from the map above: for the dailies it is the one
           // worked out from the total, not the raw register
@@ -446,6 +667,7 @@ async function main(): Promise<void> {
             continue;
           }
           misses.set(field.name, 0);
+          saneValues.set(field.name, sane);
           publisher.publish(field, sane);
           published++;
         }
@@ -463,6 +685,13 @@ async function main(): Promise<void> {
             `in ${Date.now() - started}ms`,
         );
         if (today) console.log(`today: ${today} kWh`);
+
+        // A forced window stops when the battery reaches its end SOC, but
+        // the inverter leaves the window open.  Close our own window there so
+        // the house goes back to being supplied by the battery instead of
+        // the grid, and so the switch's state reflects that it is finished.
+        const nowMinutes = now.hour * 60 + now.minute;
+        await closeFinishedNowWindows(raw, saneValues, nowMinutes);
 
         // The inverter's settings, by register.  They only change when
         // something is changed, so they are only published when they do.
@@ -496,29 +725,21 @@ async function main(): Promise<void> {
         }
 
         // The two "now" switches: on while a window is open.
-        const nowMinutes = now.hour * 60 + now.minute;
-        publisher.publishSwitch(
-          'charge_now',
-          'Charge now',
-          windowOpen(raw.get(0x2102) ?? 0, raw.get(0x2103) ?? 0, nowMinutes),
-          'mdi:battery-charging',
-        );
-        publisher.publishSwitch(
-          'discharge_now',
-          'Discharge now',
-          windowOpen(raw.get(0x2104) ?? 0, raw.get(0x2105) ?? 0, nowMinutes),
-          'mdi:transmission-tower-export',
-        );
+        for (const name of Object.keys(NOW_SWITCHES) as NowSwitchName[]) {
+          const sw = NOW_SWITCHES[name];
+          publisher.publishSwitch(
+            name,
+            sw.label,
+            windowOpen(
+              raw.get(sw.startAddress) ?? 0,
+              raw.get(sw.endAddress) ?? 0,
+              nowMinutes,
+            ),
+            sw.icon,
+          );
+        }
       }
-      saveState({
-        snapshots: Object.fromEntries(daily.snapshots),
-        values: sanityHistory(),
-        rawDailies: Object.fromEntries(daily.rawDailies),
-        snapshotDates: Object.fromEntries(daily.snapshotDates),
-        resetDates: Object.fromEntries(daily.resetDates),
-        totals: Object.fromEntries(daily.totals),
-        totalDates: Object.fromEntries(daily.totalDates),
-      });
+      persistState();
     } catch (error) {
       failures++;
       // back off when the dongle is unhappy rather than hammering it - a

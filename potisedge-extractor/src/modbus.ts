@@ -183,6 +183,8 @@ export interface ModbusOptions {
   connectRetries?: number;
   /** how long to wait for a write to be passed on to the inverter */
   writeTimeoutMs?: number;
+  /** how long a TCP connect attempt may take before it is abandoned */
+  connectTimeoutMs?: number;
   /** base delay between connection retries */
   connectRetryDelayMs?: number;
 }
@@ -218,6 +220,14 @@ export class ModbusClient {
   private readonly connectRetries: number;
   private readonly connectRetryDelayMs: number;
   private readonly writeTimeoutMs: number;
+  private readonly connectTimeoutMs: number;
+  /**
+   * The dongle serves one Modbus TCP client at a time.  Polls and commands
+   * share this client instance, so every operation runs one after the other:
+   * issuing a read and a write on two sockets at once makes the dongle refuse
+   * or drop one of them.
+   */
+  private operationTail: Promise<void> = Promise.resolve();
 
   constructor(options: ModbusOptions) {
     this.host = options.host;
@@ -230,6 +240,23 @@ export class ModbusClient {
     this.connectRetryDelayMs = options.connectRetryDelayMs ?? 2000;
     // a write is passed on to the inverter over RS485, which can take a while
     this.writeTimeoutMs = options.writeTimeoutMs ?? 20000;
+    this.connectTimeoutMs = options.connectTimeoutMs ?? 5000;
+  }
+
+  /** Run one Modbus operation at a time, in the order they were requested. */
+  private serialize<T>(operation: () => Promise<T>): Promise<T> {
+    const previous = this.operationTail;
+    let release!: () => void;
+    this.operationTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return previous.then(async () => {
+      try {
+        return await operation();
+      } finally {
+        release();
+      }
+    });
   }
 
   /**
@@ -251,6 +278,15 @@ export class ModbusClient {
    * per-address reads, so a request that the dongle would reject is never sent.
    */
   async read(
+    addresses: number[],
+    deadline?: number,
+    tables: TableRead[] = [],
+    ranges: Array<[number, number]> = [],
+  ): Promise<Map<number, number>> {
+    return this.serialize(() => this.readNow(addresses, deadline, tables, ranges));
+  }
+
+  private async readNow(
     addresses: number[],
     deadline?: number,
     tables: TableRead[] = [],
@@ -386,6 +422,10 @@ export class ModbusClient {
    * RS485 - which can take a while, so the timeout is generous.
    */
   async write(address: number, value: number): Promise<void> {
+    return this.serialize(() => this.writeNow(address, value));
+  }
+
+  private async writeNow(address: number, value: number): Promise<void> {
     const socket = await this.connectWithRetry();
     try {
       const body = await request(
@@ -411,6 +451,10 @@ export class ModbusClient {
    */
   async writeMany(address: number, values: number[]): Promise<void> {
     if (values.length === 0) return;
+    return this.serialize(() => this.writeManyNow(address, values));
+  }
+
+  private async writeManyNow(address: number, values: number[]): Promise<void> {
     const socket = await this.connectWithRetry();
     try {
       const data = Buffer.alloc(values.length * 2);
@@ -494,12 +538,25 @@ export class ModbusClient {
     return new Promise((resolve, reject) => {
       const socket = new net.Socket();
       socket.setNoDelay(true);
-      socket.once('connect', () => resolve(socket));
-      socket.once('error', (error) => {
-        // do not leak the socket on a failed connection attempt
-        socket.destroy();
-        reject(error);
-      });
+      let settled = false;
+      const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (error) {
+          // do not leak the socket on a failed connection attempt
+          socket.destroy();
+          reject(error);
+        } else {
+          resolve(socket);
+        }
+      };
+      const timer = setTimeout(
+        () => finish(new ModbusTimeout('connection timed out')),
+        this.connectTimeoutMs,
+      );
+      socket.once('connect', () => finish());
+      socket.once('error', (error) => finish(error));
       socket.connect(this.port, this.host);
     });
   }

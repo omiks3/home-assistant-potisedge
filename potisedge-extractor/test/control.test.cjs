@@ -61,3 +61,15 @@ test('the grid parameters are read only', () => {
     assert.ok(!isWritable(parameter.address), 'it may not be written');
   }
 });
+
+test('a now window is finished when its SOC limit is reached', () => {
+  const {nowWindowReached} = require('../build/src/control.js');
+  // discharge stops when the battery falls to the end SOC
+  assert.strictEqual(nowWindowReached('discharge', 41, 40), false);
+  assert.strictEqual(nowWindowReached('discharge', 40, 40), true);
+  assert.strictEqual(nowWindowReached('discharge', 39, 40), true);
+  // charge stops when the battery reaches the end SOC
+  assert.strictEqual(nowWindowReached('charge', 99, 100), false);
+  assert.strictEqual(nowWindowReached('charge', 100, 100), true);
+  assert.strictEqual(nowWindowReached('charge', 101, 100), true);
+});

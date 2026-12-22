@@ -237,12 +237,18 @@ switches turn the inverter on without setting a schedule:
 | `switch.potisedge_charge_now` | opens the charge slot's window now - the battery charges from the grid, as fast as its BMS allows |
 
 Turning one on writes the slot's start as the current time and its end as
-23:59; turning it off clears both, which stops the window within a few
-seconds. The switch shows on while the slot's window is open.
+23:59, both in one Modbus request; turning it off clears both, which stops the
+window within a few seconds. The switch shows on while the slot's window is
+open.
 
 Two things the inverter decides for itself: the battery will not charge at
 the full 6 kW when it is nearly full, and it will not discharge below the
-slot's end SOC.
+slot's end SOC. While a forced window is still open at that end SOC, the
+inverter stops the battery completely, so the house would import from the
+grid. The add-on tracks the windows it opened and closes a `charge_now` or
+`discharge_now` window itself as soon as the battery reaches the end SOC (or
+the window passes its end time), which returns the inverter to normal
+self-consumption. A window set as a schedule in the app is left alone.
 
 ### The web page
 

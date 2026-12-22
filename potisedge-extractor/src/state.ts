@@ -33,6 +33,13 @@ export interface StoredState {
   totals: Record<string, number>;
   /** the local date each of those totals was seen on */
   totalDates: Record<string, string>;
+  /**
+   * The forced "now" windows this add-on opened, with the packed start and
+   * end times it wrote.  They are remembered so that the add-on can close its
+   * own window when the battery reaches the slot's end SOC, even across a
+   * restart, without touching a schedule the user set in the app.
+   */
+  nowWindows?: Record<string, {start: number; end: number}>;
 }
 
 const EMPTY: StoredState = {
@@ -43,6 +50,7 @@ const EMPTY: StoredState = {
   resetDates: {},
   totals: {},
   totalDates: {},
+  nowWindows: {},
 };
 
 /** what was written last time, so the same file is not written twice */
@@ -77,6 +85,7 @@ export function loadState(): StoredState {
       resetDates: parsed.resetDates ?? {},
       totals: parsed.totals ?? {},
       totalDates: parsed.totalDates ?? {},
+      nowWindows: parsed.nowWindows ?? {},
     };
   } catch {
     return {...EMPTY};
