@@ -84,6 +84,9 @@ function decodeValue(
 /** Hard limit on how long one poll may occupy the dongle. */
 const POLL_BUDGET_MS = 8000;
 
+/** The battery's state-of-charge register (the `battery_soc` field). */
+const BATTERY_SOC_ADDRESS = 0x2000;
+
 type NowSwitchName = 'charge_now' | 'discharge_now';
 
 interface NowSwitchDefinition {
@@ -93,7 +96,7 @@ interface NowSwitchDefinition {
   icon: string;
   startAddress: number;
   endAddress: number;
-  endSocField: string;
+  endSocAddress: number;
 }
 
 const NOW_SWITCHES: Record<NowSwitchName, NowSwitchDefinition> = {
@@ -104,7 +107,7 @@ const NOW_SWITCHES: Record<NowSwitchName, NowSwitchDefinition> = {
     icon: 'mdi:battery-charging',
     startAddress: SETTINGS['charge_1_start_time'].address,
     endAddress: SETTINGS['charge_1_end_time'].address,
-    endSocField: 'setting_charge_1_end_soc',
+    endSocAddress: SETTINGS['charge_1_end_soc'].address,
   },
   discharge_now: {
     slot: 'discharge_1',
@@ -113,7 +116,7 @@ const NOW_SWITCHES: Record<NowSwitchName, NowSwitchDefinition> = {
     icon: 'mdi:transmission-tower-export',
     startAddress: SETTINGS['discharge_1_start_time'].address,
     endAddress: SETTINGS['discharge_1_end_time'].address,
-    endSocField: 'setting_discharge_1_end_soc',
+    endSocAddress: SETTINGS['discharge_1_end_soc'].address,
   },
 };
 
@@ -218,14 +221,24 @@ async function main(): Promise<void> {
 
   let publisher: HomeAssistantPublisher;
   let commandQueue: Promise<void> = Promise.resolve();
+  function enqueueTask(label: string, task: () => Promise<void>): Promise<void> {
+    const run = commandQueue.then(task).catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`${label} failed: ${message}`);
+    });
+    commandQueue = run;
+    return run;
+  }
   function enqueueCommand(name: string, payload: string): void {
-    commandQueue = commandQueue
-      .then(() => applyCommand(name, payload))
-      .catch((error) => {
+    void enqueueTask(`command ${name}`, async () => {
+      try {
+        await applyCommand(name, payload);
+      } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        console.error(`command ${name} failed: ${message}`);
         publisher.publishResult({ok: false, error: message, setting: name});
-      });
+        throw error;
+      }
+    });
   }
 
   publisher = new HomeAssistantPublisher(config, (name, payload) => {
@@ -437,30 +450,63 @@ async function main(): Promise<void> {
    */
   async function closeFinishedNowWindows(
     raw: Map<number, number>,
-    values: Map<string, number>,
-    nowMinutes: number,
   ): Promise<void> {
     for (const name of Object.keys(NOW_SWITCHES) as NowSwitchName[]) {
       const tracked = nowWindows.get(name);
       if (!tracked) continue;
       const sw = NOW_SWITCHES[name];
-      const start = raw.get(sw.startAddress);
-      const end = raw.get(sw.endAddress);
+      // Read the window and the battery fresh after acquiring the command
+      // queue, so an earlier command in the queue cannot have replaced the
+      // window this decision was based on.
+      const fresh = await modbus.read([
+        sw.startAddress,
+        sw.endAddress,
+        sw.endSocAddress,
+        BATTERY_SOC_ADDRESS,
+      ]);
+      const start = fresh.get(sw.startAddress);
+      const end = fresh.get(sw.endAddress);
       if (start === undefined || end === undefined) continue;
-      if (
-        start !== tracked.start ||
-        end !== tracked.end ||
-        !windowOpen(start, end, nowMinutes)
-      ) {
-        // The window was changed, cleared elsewhere, or has reached its end
-        // time; stop managing it.
+      if (start !== tracked.start || end !== tracked.end) {
+        // The window was changed or cleared elsewhere; stop managing it.
         nowWindows.delete(name);
         persistState();
         continue;
       }
-      const soc = values.get('battery_soc');
-      const endSoc = values.get(sw.endSocField);
-      if (soc === undefined || endSoc === undefined) continue;
+      const now = localTime(timeZone);
+      const nowMinutes = now.hour * 60 + now.minute;
+      if (!windowOpen(start, end, nowMinutes)) {
+        // Our tracked window has passed its end time.  Clear its registers as
+        // well, otherwise the inverter would keep a stale window that could
+        // fire again and the switch would report off while the registers are
+        // still set.
+        console.log(`expiring ${name}: its window has reached its end time`);
+        const result = await writeSlotWindow(sw.slot, 0, 0);
+        publisher.publishResult({...result, setting: name, action: 'expired_off'});
+        if (result.ok) {
+          raw.set(sw.startAddress, 0);
+          raw.set(sw.endAddress, 0);
+          nowWindows.delete(name);
+          persistState();
+        } else {
+          console.error(
+            `could not expire ${name}: ${result.error ?? 'unknown error'}`,
+          );
+        }
+        continue;
+      }
+      const soc = fresh.get(BATTERY_SOC_ADDRESS);
+      const endSoc = fresh.get(sw.endSocAddress);
+      if (
+        soc === undefined ||
+        endSoc === undefined ||
+        soc < 0 ||
+        soc > 100 ||
+        endSoc < 0 ||
+        endSoc > 100
+      ) {
+        continue;
+      }
       if (!nowWindowReached(sw.kind, soc, endSoc)) continue;
       console.log(
         `closing ${name}: battery SOC ${soc}% reached the ${sw.slot} end SOC ${endSoc}%`,
@@ -690,8 +736,42 @@ async function main(): Promise<void> {
         // the inverter leaves the window open.  Close our own window there so
         // the house goes back to being supplied by the battery instead of
         // the grid, and so the switch's state reflects that it is finished.
+        // Only do the extra fresh read when this poll suggests a tracked
+        // window may need attention, then run the decision through the
+        // command queue so it cannot interleave with a newer switch command.
         const nowMinutes = now.hour * 60 + now.minute;
-        await closeFinishedNowWindows(raw, saneValues, nowMinutes);
+        let attention = false;
+        for (const name of Object.keys(NOW_SWITCHES) as NowSwitchName[]) {
+          const tracked = nowWindows.get(name);
+          if (!tracked) continue;
+          const sw = NOW_SWITCHES[name];
+          const start = raw.get(sw.startAddress);
+          const end = raw.get(sw.endAddress);
+          if (start === undefined || end === undefined) continue;
+          if (
+            start !== tracked.start ||
+            end !== tracked.end ||
+            !windowOpen(start, end, nowMinutes)
+          ) {
+            attention = true;
+            break;
+          }
+          const soc = saneValues.get('battery_soc');
+          const endSoc = saneValues.get(`setting_${sw.slot}_end_soc`);
+          if (
+            soc !== undefined &&
+            endSoc !== undefined &&
+            nowWindowReached(sw.kind, soc, endSoc)
+          ) {
+            attention = true;
+            break;
+          }
+        }
+        if (attention) {
+          await enqueueTask('auto-close now-window', () =>
+            closeFinishedNowWindows(raw),
+          );
+        }
 
         // The inverter's settings, by register.  They only change when
         // something is changed, so they are only published when they do.

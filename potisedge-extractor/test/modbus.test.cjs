@@ -71,6 +71,38 @@ test('concurrent operations are serialized on the one-client dongle', async () =
   assert.strictEqual(results[3].get(0x0003), 0x1203);
 });
 
+test('writeMany sends a well-formed FC16 request', async () => {
+  const net = require('node:net');
+  let received;
+  const server = net.createServer((socket) => {
+    socket.on('data', (frame) => {
+      received = Buffer.from(frame);
+      const pdu = Buffer.from([0x10, frame[8], frame[9], 0x00, 0x02]);
+      const mbap = Buffer.alloc(7);
+      mbap.writeUInt16BE(frame.readUInt16BE(0), 0);
+      mbap.writeUInt16BE(0, 2);
+      mbap.writeUInt16BE(pdu.length + 1, 4);
+      mbap.writeUInt8(frame[6], 6);
+      socket.write(Buffer.concat([mbap, pdu]));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+
+  const {ModbusClient} = require('../build/src/modbus.js');
+  const client = new ModbusClient({host: '127.0.0.1', port, timeoutMs: 5000});
+  await client.writeMany(0x2104, [0x1500, 0x17ff]);
+  server.close();
+
+  // MBAP header is 7 bytes, then FC, address(2), quantity(2), byte count(1)
+  assert.strictEqual(received[7], 0x10);
+  assert.strictEqual(received.readUInt16BE(8), 0x2104);
+  assert.strictEqual(received.readUInt16BE(10), 2);
+  assert.strictEqual(received.readUInt8(12), 4);
+  assert.strictEqual(received.readUInt16BE(13), 0x1500);
+  assert.strictEqual(received.readUInt16BE(15), 0x17ff);
+});
+
 test('a Modbus frame split across TCP chunks is reassembled', async () => {
   // a fake dongle that answers with the frame in two pieces
   const net = require('node:net');

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.4
+
+- **Fix the write-multiple (function code 16) request header.** The quantity of
+  registers was missing its high byte, so `writeMany` was malformed.  It is now
+  encoded as FC16 expects (quantity is two bytes, followed by a one-byte byte
+  count), and a test checks the request fields.  This is what the `charge_now`
+  and `discharge_now` switches and the auto-close use to write a slot's start
+  and end times.
+
+- **Auto-close runs through the command queue and re-reads the window.** It
+  cannot race a newer switch command, and a window that reaches its end time
+  while it is still tracked is cleared from the inverter registers as well as
+  from the tracked state.
+
 ## 0.8.3
 
 - **A forced "now" window closes itself at the slot's end SOC.** The inverter
