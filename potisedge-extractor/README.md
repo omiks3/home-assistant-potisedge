@@ -85,6 +85,33 @@ higher than the grid's - so `sensor.potisedge_grid_voltage` now comes from
 | `sensor.potisedge_battery_cell_voltage_1` / `_2` | V | `0x2017` / `0x2019` | Cell/module voltages |
 | `sensor.potisedge_bms_status` | – | `0x2002` | |
 
+### Battery energy tracker
+
+The battery's own state of charge can sit on the same figure for hours while
+the battery keeps discharging. The extractor therefore publishes a second
+Home Assistant device, **Battery Tracker**, which follows the energy that has
+actually gone in and out of the battery since its last full charge, using the
+battery's cumulative charge (`0x200E`) and discharge (`0x2012`) counters, and
+compares an energy-based SoC with the one the inverter reports:
+
+| Entity | Meaning |
+|---|---|
+| `sensor.potisedge_battery_tracker_charged_since_full` | Energy put into the battery since the last full charge (kWh) |
+| `sensor.potisedge_battery_tracker_discharged_since_full` | Energy taken out of the battery since the last full charge (kWh) |
+| `sensor.potisedge_battery_tracker_remaining` | Estimated energy left in the battery (kWh) |
+| `sensor.potisedge_battery_tracker_soc_estimate` | Estimated state of charge from the energy balance (%) |
+| `sensor.potisedge_battery_tracker_soc_modbus` | State of charge the inverter reports over Modbus (%) |
+| `sensor.potisedge_battery_tracker_soc_difference` | Estimated SoC minus the Modbus SoC (%) |
+| `sensor.potisedge_battery_tracker_last_full_charge` | When the last full charge was seen |
+
+The estimate is anchored on the reported SoC when the tracker first starts,
+and the counters reset to zero when a full charge is seen. A full charge is
+recognised when the battery reports 100 %, or when the energy estimate reaches
+the configured capacity and charging has stopped. The full capacity is
+`battery_capacity_kwh`, 28.8 kWh by default (600 Ah at 48 V). The tracker's
+state is kept in the add-on's `/data` file, so restarting the add-on does not
+lose the count since the last full charge.
+
 ### Inverter
 
 | Entity | Unit | Register |
@@ -105,6 +132,7 @@ higher than the grid's - so `sensor.potisedge_grid_voltage` now comes from
 | `mqtt_url` | The broker, e.g. `mqtt://192.168.20.19:1883`. Leave empty to use the Mosquitto add-on (`mqtt://core-mosquitto:1883`) |
 | `mqtt_user` / `mqtt_pass` | Only if your broker requires them |
 | `timezone` | The time zone the house is in, e.g. `Australia/Melbourne`. Leave empty and Home Assistant is asked instead. See [the daily counters](#the-daily-counters-are-worked-out-here) |
+| `battery_capacity_kwh` | Full battery capacity in kWh for the [battery energy tracker](#battery-energy-tracker). Default `28.8` |
 
 The broker credentials can be given **either way** - embedded in the URL
 

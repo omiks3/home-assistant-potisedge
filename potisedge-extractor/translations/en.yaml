@@ -49,5 +49,11 @@ configuration:
       counters roll over at midnight there, and the add-on runs in a container
       that has no idea what time it is, so set this. Leave it empty to use the
       container's own time.
+  battery_capacity_kwh:
+    name: Battery capacity
+    description: >-
+      Full capacity of the battery in kWh, used by the battery energy tracker
+      to work out an estimated state of charge. The default is 28.8 kWh
+      (600 Ah at 48 V).
 network:
   192.168.20.0/24: The inverter communication dongle must be reachable from Home Assistant.

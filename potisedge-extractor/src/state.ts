@@ -16,6 +16,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import type {BatteryTrackerState} from './battery';
 
 export interface StoredState {
   /** the total at the moment the day rolled over, per field */
@@ -40,6 +41,8 @@ export interface StoredState {
    * restart, without touching a schedule the user set in the app.
    */
   nowWindows?: Record<string, {start: number; end: number}>;
+  /** Energy tracker state, so a restart does not lose the count since full */
+  batteryTracker?: BatteryTrackerState;
 }
 
 const EMPTY: StoredState = {
@@ -86,6 +89,7 @@ export function loadState(): StoredState {
       totals: parsed.totals ?? {},
       totalDates: parsed.totalDates ?? {},
       nowWindows: parsed.nowWindows ?? {},
+      batteryTracker: parsed.batteryTracker,
     };
   } catch {
     return {...EMPTY};

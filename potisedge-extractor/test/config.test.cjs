@@ -103,3 +103,15 @@ test('an empty option falls back to the default instead of becoming empty', () =
     assert.strictEqual(config.mqttUrl, 'mqtt://core-mosquitto:1883');
   });
 });
+
+test('the battery capacity defaults to 28.8 kWh and can be changed', () => {
+  withEnv({}, () => {
+    assert.strictEqual(loadConfig().batteryCapacityKwh, 28.8);
+  });
+  withEnv({BATTERY_CAPACITY_KWH: '32'}, () => {
+    assert.strictEqual(loadConfig().batteryCapacityKwh, 32);
+  });
+  withEnv({BATTERY_CAPACITY_KWH: '0'}, () => {
+    assert.strictEqual(loadConfig().batteryCapacityKwh, 28.8);
+  });
+});

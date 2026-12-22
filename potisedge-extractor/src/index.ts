@@ -13,6 +13,12 @@ import {localTime} from './clock';
 import {fetchHomeAssistantTimeZone} from './hass';
 import {dailyValue, newDailyState} from './daily';
 import {
+  BATTERY_TRACKER_FIELDS,
+  updateBatteryTracker,
+  type BatteryTrackerReading,
+  type BatteryTrackerState,
+} from './battery';
+import {
   GRID_PARAMETERS,
   SETTINGS,
   SETTINGS_BLOCK,
@@ -199,6 +205,10 @@ async function main(): Promise<void> {
   }
   restoreSanity(stored.values);
 
+  // The battery energy tracker: energy in and out since the last full charge,
+  // the estimated SoC, and how far it is from the inverter's own SoC.
+  let batteryState: BatteryTrackerState | undefined = stored.batteryTracker;
+
   // The "now" windows this add-on opened, so it can close its own window
   // when the battery reaches the slot's SOC limit.
   const nowWindows = new Map<string, {start: number; end: number}>();
@@ -216,6 +226,7 @@ async function main(): Promise<void> {
       totals: Object.fromEntries(daily.totals),
       totalDates: Object.fromEntries(daily.totalDates),
       nowWindows: Object.fromEntries(nowWindows),
+      batteryTracker: batteryState,
     });
   }
 
@@ -244,6 +255,25 @@ async function main(): Promise<void> {
   publisher = new HomeAssistantPublisher(config, (name, payload) => {
     enqueueCommand(name, payload);
   });
+
+  /** Publish the battery tracker's readings, or mark them unavailable. */
+  function publishBatteryReading(reading?: BatteryTrackerReading): void {
+    for (const field of BATTERY_TRACKER_FIELDS) {
+      const raw = reading?.[field.key];
+      let value: number | string | undefined = raw;
+      if (typeof value === 'number') {
+        const decimals =
+          field.key === 'estimatedSoc' ||
+          field.key === 'modbusSoc' ||
+          field.key === 'socDifference'
+            ? 1
+            : 3;
+        const factor = 10 ** decimals;
+        value = Math.round(value * factor) / factor;
+      }
+      publisher.publishBatteryTracker(field, value);
+    }
+  }
 
   /**
    * Write a setting on the inverter.
@@ -654,6 +684,7 @@ async function main(): Promise<void> {
         // it reports is stale, so say so rather than publish a number that
         // looks live.
         for (const field of FIELDS) publisher.publish(field, undefined);
+        publishBatteryReading(undefined);
         console.log(
           `the dongle's values have not changed for ${frozenPolls} polls - ` +
             'publishing unavailable',
@@ -717,6 +748,31 @@ async function main(): Promise<void> {
           publisher.publish(field, sane);
           published++;
         }
+
+        // The battery tracker: energy in and out since the last full charge,
+        // and an estimated SoC from the pack's full capacity to compare with
+        // the SoC the inverter reports.  It uses the checked values above so a
+        // stale battery counter cannot move the tracker.
+        const tracker = updateBatteryTracker(
+          batteryState,
+          {
+            soc: saneValues.get('battery_soc'),
+            chargeTotal: saneValues.get('battery_total_charge_energy'),
+            dischargeTotal: saneValues.get('battery_total_discharge_energy'),
+            power: saneValues.get('battery_power'),
+          },
+          config.batteryCapacityKwh,
+          new Date(started).toISOString(),
+        );
+        batteryState = tracker.state;
+        publishBatteryReading(tracker.reading);
+        if (tracker.fullReset) {
+          console.log(
+            `the battery has reached a full charge: the tracker's energy ` +
+              `counters are reset (${config.batteryCapacityKwh} kWh full)`,
+          );
+        }
+
         // A short summary of the day's counters: it is the quickest way to see
         // that the dailies are behaving.
         const today = FIELDS.filter((field) => field.dailyFrom)
@@ -835,6 +891,7 @@ async function main(): Promise<void> {
       // stale reading is worse than no reading: say "unavailable" instead.
       if (failures >= 3) {
         for (const field of fields) publisher.publish(field, undefined);
+        publishBatteryReading(undefined);
       }
     }
     const wait =

@@ -7,9 +7,11 @@
 import mqtt, {MqttClient} from 'mqtt';
 import type {Field} from './registers';
 import type {Setting} from './control';
+import type {BatteryTrackerField} from './battery';
 import {redactUrl, type Config} from './config';
 
 const DEVICE_IDENTIFIER = 'ipotisedge_ips6k_l120_s';
+const BATTERY_TRACKER_IDENTIFIER = 'ipotisedge_battery_tracker';
 
 export class HomeAssistantPublisher {
   private readonly client: MqttClient;
@@ -266,6 +268,57 @@ export class HomeAssistantPublisher {
       value_template: '{{ value | float(0) }}',
     };
     if (field.description) config.description = field.description;
+    for (const key of Object.keys(config)) {
+      if (config[key] === undefined) delete config[key];
+    }
+    this.client.publish(
+      this.discoveryTopic(field.name),
+      JSON.stringify(config),
+      {retain: true, qos: 1},
+    );
+  }
+
+  /**
+   * Publish one reading of the battery energy tracker.
+   *
+   * These entities live on a device of their own, so Home Assistant can show
+   * the energy in and out since the last full charge and the comparison with
+   * the inverter's own SoC separately from the inverter's sensors.
+   */
+  publishBatteryTracker(
+    field: BatteryTrackerField,
+    value: number | string | undefined,
+  ): void {
+    if (!this.connected) return;
+    const topic = this.stateTopic(field.name);
+    this.client.publish(
+      topic,
+      value === undefined ? '' : value.toString(),
+      {retain: true, qos: 0},
+    );
+    const key = `tracker-${field.name}`;
+    if (this.discovered.has(key)) return;
+    this.discovered.add(key);
+
+    const config: Record<string, unknown> = {
+      name: field.label,
+      unique_id: `${BATTERY_TRACKER_IDENTIFIER}_${field.name}`,
+      object_id: `${BATTERY_TRACKER_IDENTIFIER}_${field.name}`,
+      state_topic: topic,
+      device: {
+        identifiers: [BATTERY_TRACKER_IDENTIFIER],
+        name: `${this.config.deviceName} Battery Tracker`,
+        manufacturer: 'iPotisEdge',
+        model: 'Battery energy tracker',
+        via_device: DEVICE_IDENTIFIER,
+      },
+      description: field.description,
+    };
+    if (field.unit) config.unit_of_measurement = field.unit;
+    if (field.deviceClass) config.device_class = field.deviceClass;
+    if (field.stateClass) config.state_class = field.stateClass;
+    if (field.icon) config.icon = field.icon;
+    if (!field.timestamp) config.value_template = '{{ value | float(0) }}';
     for (const key of Object.keys(config)) {
       if (config[key] === undefined) delete config[key];
     }

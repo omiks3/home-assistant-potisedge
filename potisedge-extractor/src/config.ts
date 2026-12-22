@@ -6,6 +6,7 @@
  * supported; environment variables win.
  */
 import fs from 'node:fs';
+import {DEFAULT_BATTERY_CAPACITY_KWH} from './battery';
 
 export interface Config {
   /** IP or hostname of the inverter communication dongle */
@@ -39,6 +40,8 @@ export interface Config {
   timezone?: string;
   /** The port the add-on's own web page is on */
   webPort?: number;
+  /** Full capacity of the battery in kWh, for the energy tracker */
+  batteryCapacityKwh: number;
   /**
    * The supervisor's token, given to the add-on when `homeassistant_api` is
    * set in config.yaml.  It is used once, to ask Home Assistant what time
@@ -60,6 +63,7 @@ interface AddonOptions {
   device_name?: string;
   timezone?: string;
   web_port?: string | number;
+  battery_capacity_kwh?: string | number;
 }
 
 function readOptionsFile(): AddonOptions {
@@ -151,6 +155,10 @@ export function loadConfig(): Config {
   const host =
     (pick('potisedge_host', 'POTISEDGE_HOST') as string | undefined) ??
     '192.168.20.15';
+  const batteryCapacityKwh = asNumber(
+    pick('battery_capacity_kwh', 'BATTERY_CAPACITY_KWH'),
+    DEFAULT_BATTERY_CAPACITY_KWH,
+  );
 
   return {
     host,
@@ -180,6 +188,10 @@ export function loadConfig(): Config {
       'PotisEdge IPS-6K-L120-S',
     timezone: pick('timezone', 'POTISEDGE_TIMEZONE') as string | undefined,
     webPort: asNumber(pick('web_port', 'WEB_PORT'), 8099),
+    batteryCapacityKwh:
+      batteryCapacityKwh > 0
+        ? batteryCapacityKwh
+        : DEFAULT_BATTERY_CAPACITY_KWH,
     supervisorToken: env.SUPERVISOR_TOKEN,
   };
 }

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.9.0
+
+- **A battery energy tracker device.** It follows the battery's cumulative
+  charge and discharge counters since the last full charge and works out an
+  estimated state of charge from the configured full capacity (28.8 kWh by
+  default), so the estimate can be compared with the SoC the inverter reports
+  over Modbus. The new Home Assistant device publishes:
+
+  | Entity | Meaning |
+  |---|---|
+  | `sensor.potisedge_battery_tracker_charged_since_full` | energy put in since the last full charge, kWh |
+  | `sensor.potisedge_battery_tracker_discharged_since_full` | energy taken out since the last full charge, kWh |
+  | `sensor.potisedge_battery_tracker_remaining` | estimated energy left, kWh |
+  | `sensor.potisedge_battery_tracker_soc_estimate` | estimated state of charge, % |
+  | `sensor.potisedge_battery_tracker_soc_modbus` | SoC the inverter reports, % |
+  | `sensor.potisedge_battery_tracker_soc_difference` | estimate minus Modbus SoC, % |
+  | `sensor.potisedge_battery_tracker_last_full_charge` | when a full charge was last seen |
+
+  The tracker starts by anchoring its estimate on the reported SoC, resets its
+  counters at a full charge (reported 100 %, or the energy estimate reaching
+  full and charging stopping), handles the 16-bit counters wrapping at
+  655.36 kWh, and keeps its state across restarts. The capacity is configurable
+  with the new `battery_capacity_kwh` option.
+
 ## 0.8.4
 
 - **Fix the write-multiple (function code 16) request header.** The quantity of

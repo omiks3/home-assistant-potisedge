@@ -22,6 +22,16 @@ test('the state is written and read back', () => {
     snapshotDates: {grid_daily_import_energy: '2026-12-13'},
     resetDates: {grid_daily_import_energy: '2026-12-13'},
     nowWindows: {discharge_now: {start: 4352, end: 6143}},
+    batteryTracker: {
+      initialized: true,
+      chargeTotal: 10,
+      dischargeTotal: 20,
+      remaining: 12.5,
+      chargedSinceFull: 1,
+      dischargedSinceFull: 2,
+      lastFullCharge: '2026-12-23T03:00:00.000Z',
+      atFull: false,
+    },
   });
 
   const back = loadState();
@@ -34,6 +44,8 @@ test('the state is written and read back', () => {
   );
   assert.strictEqual(back.resetDates.grid_daily_import_energy, '2026-12-13');
   assert.deepStrictEqual(back.nowWindows.discharge_now, {start: 4352, end: 6143});
+  assert.strictEqual(back.batteryTracker.remaining, 12.5);
+  assert.strictEqual(back.batteryTracker.lastFullCharge, '2026-12-23T03:00:00.000Z');
 
   fs.rmSync(dir, {recursive: true, force: true});
 });
