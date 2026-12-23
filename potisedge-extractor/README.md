@@ -273,6 +273,13 @@ Turning one on writes the slot's start as the current time and its end as
 window within a few seconds. The switch shows on while the slot's window is
 open.
 
+**These switches still work alongside a built-in daily schedule.** They write
+directly to the same slot registers, so using `charge_now` overrides the
+built-in window's start/end times, and turning it off clears them. After using
+the instantaneous switches, restore the daily schedule's start time, end time
+and Frequency (Everyday) from the app or from the HA text/select entities if
+you want the built-in schedule to run again.
+
 Two things the inverter decides for itself: the battery will not charge at
 the full 6 kW when it is nearly full, and it will not discharge below the
 slot's end SOC. While a forced window is still open at that end SOC, the
