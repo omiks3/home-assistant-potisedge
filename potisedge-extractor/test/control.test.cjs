@@ -27,6 +27,16 @@ test('the slots come in threes', () => {
   assert.strictEqual(charges.length, 3);
 });
 
+test('the frequency of charge time 1 is where the app writes it', () => {
+  // the app showed Charge time 1 Frequency Everyday, and 0x2101 went 0 -> 1
+  const frequency = SETTINGS.charge_1_frequency;
+  assert.ok(frequency);
+  assert.strictEqual(frequency.address, 0x2101);
+  assert.strictEqual(frequency.options[0], 'Once');
+  assert.strictEqual(frequency.options[1], 'Everyday');
+  assert.ok(isWritable(0x2101));
+});
+
 test('a setting can be found by name and by address', () => {
   const byName = settingByName('charge_1_power');
   assert.ok(byName);

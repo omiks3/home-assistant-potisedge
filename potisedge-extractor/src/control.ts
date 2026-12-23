@@ -103,6 +103,15 @@ export const SLOTS: Array<{
 ];
 
 /**
+ * The frequency of a time-based control window, as the app shows it.
+ *
+ * The app shows Charge time 1's Frequency as Once or Everyday. Setting it to
+ * Everyday on 23-12 changed register `0x2101` from 0 to 1 and left every other
+ * setting register alone, so 0 is Once and 1 is Everyday.
+ */
+export const FREQUENCY_OPTIONS = ['Once', 'Everyday'];
+
+/**
  * The times of the time-based control, in the inverter's own registers.
  *
  * They are at `0x2102`-`0x210F`, in five register groups: a register for
@@ -360,6 +369,24 @@ SETTINGS['charge_by_grid'] = {
 };
 
 /**
+ * The Frequency of Charge time 1.
+ *
+ * The app's Work mode page has a Frequency for each window. Changing Charge
+ * time 1's to Everyday moved `0x2101` from 0 to 1; it had been 0 while the app
+ * showed Once. 0 = Once (the window clears its times after it fires), 1 =
+ * Everyday (the times stay and the window fires every day).
+ */
+SETTINGS['charge_1_frequency'] = {
+  address: 0x2101,
+  name: 'Charge time 1 frequency',
+  min: 0,
+  max: FREQUENCY_OPTIONS.length - 1,
+  step: 1,
+  options: FREQUENCY_OPTIONS,
+  note: 'How often Charge time 1 repeats: Once or Everyday',
+};
+
+/**
  * The work mode - self-consumption, feed-in priority or back-up - and the
  * "time based control" switch.
  *
@@ -386,6 +413,8 @@ export const WRITABLE_BLOCKS: Array<{base: number; count: number}> = [
   // the twelve times of the time-based control, in pairs.  The registers
   // between them - which are not known - are left out on purpose.
   ...SLOT_TIMES.map((slot) => ({base: slot.start, count: 2})),
+  // Charge time 1's frequency (0 = Once, 1 = Everyday)
+  {base: 0x2101, count: 1},
   // the switches that have been found in the inverter's own block
   {base: 0x2115, count: 1},
 ];

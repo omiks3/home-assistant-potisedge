@@ -10,6 +10,13 @@ test('a setting that can be written by name can be written', () => {
   assert.ok(result.address !== undefined);
 });
 
+test('the charge frequency accepts once or everyday only', () => {
+  assert.strictEqual(checkTarget('charge_1_frequency', 0).error, undefined);
+  assert.strictEqual(checkTarget('charge_1_frequency', 1).error, undefined);
+  assert.ok(checkTarget('charge_1_frequency', 2).error !== undefined);
+  assert.ok(checkTarget('charge_1_frequency', -1).error !== undefined);
+});
+
 test('a time is checked against the range a time can have', () => {
   assert.strictEqual(checkTarget('charge_1_start_time', 301).error, undefined);
   assert.strictEqual(checkTarget('charge_1_start_time', 5).error, undefined);

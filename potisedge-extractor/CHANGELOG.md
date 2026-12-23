@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.1
+
+- **Charge time 1's Frequency is now a setting.** The app's Work mode page was
+  changed from **Once** to **Everyday** for Charge time 1 and register
+  `0x2101` went from `0` to `1` (and nothing else in the settings blocks
+  changed). It is published as `select.potisedge_setting_charge_1_frequency`
+  with the options `Once` and `Everyday`, and is writable by name or by its
+  register. `0` = Once (the window clears its times after firing), `1` =
+  Everyday (the times stay and it repeats daily).
+
 ## 0.9.0
 
 - **A battery energy tracker device.** It follows the battery's cumulative

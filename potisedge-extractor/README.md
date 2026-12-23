@@ -223,8 +223,8 @@ cannot change something else on the inverter.
 ### From Home Assistant
 
 The settings that can be changed are published as entities Home Assistant can
-write to - a **number** for the powers and the SOC limits, and a **text** box for
-the times, which are shown as `HH:MM`:
+write to - a **number** for the powers and the SOC limits, a **select** for the
+frequency, and a **text** box for the times, which are shown as `HH:MM`:
 
 | Entity | Setting |
 |---|---|
@@ -232,12 +232,15 @@ the times, which are shown as `HH:MM`:
 | `number.potisedge_setting_discharge_1_power` | the power slot 1 discharges with |
 | `number.potisedge_setting_charge_1_end_soc` | the SOC slot 1 stops charging at |
 | `number.potisedge_setting_discharge_1_end_soc` | the SOC slot 1 stops discharging at |
+| `select.potisedge_setting_charge_1_frequency` | how often Charge time 1 repeats: `Once` or `Everyday` (`0x2101`: 0/1) |
 | `text.potisedge_setting_charge_1_start_time` | the time charge slot 1 starts |
 | `text.potisedge_setting_charge_1_end_time` | the time charge slot 1 ends |
 | `text.potisedge_setting_discharge_1_start_time` | the time discharge slot 1 starts |
 | `text.potisedge_setting_discharge_1_end_time` | the time discharge slot 1 ends |
 
-and the same for slots 2 and 3 - twelve times in all. They can be set from the
+and the same for slots 2 and 3 - twelve times in all. The charge slot 1
+frequency was identified on 23-12: changing Charge time 1 from Once to Everyday
+in the app moved `0x2101` from 0 to 1. They can be set from the
 Home Assistant interface, or by an automation - which is what the wholesale
 market needs: switch the inverter between charging from the grid and feeding it
 when the price says so.
@@ -252,7 +255,8 @@ start and end.
 **A window that is set to *Once* fires and then the times are gone again.**
 That is the inverter's own behaviour, and it is why a schedule that has been
 running does not show up in the registers afterwards. Set the **Frequency** to
-*Daily* in the app for a schedule that is to repeat.
+*Everyday* for a schedule that is to repeat; that is `0x2101` = 1 for Charge
+time 1 (0 = Once).
 
 ### Charging or discharging now
 

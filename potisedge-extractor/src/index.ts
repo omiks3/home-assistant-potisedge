@@ -25,6 +25,7 @@ import {
   nowWindowReached,
   registerToTime,
   settingByAddress,
+  settingByName,
   settingFields,
   timeToRegister,
   windowOpen,
@@ -454,10 +455,19 @@ async function main(): Promise<void> {
       publisher.publishResult({ok: false, error: 'the value is empty'});
       return;
     }
-    const value = Number(text);
+    let value = Number(text);
     if (!Number.isFinite(value)) {
-      publisher.publishResult({ok: false, error: `"${payload}" is not a number`});
-      return;
+      // a select entity sends the option label ("Everyday"), not its index
+      const setting = settingByName(name);
+      const index = setting?.options?.findIndex(
+        (option) => option.toLowerCase() === text.toLowerCase(),
+      );
+      if (index !== undefined && index >= 0) {
+        value = index;
+      } else {
+        publisher.publishResult({ok: false, error: `"${payload}" is not a number`});
+        return;
+      }
     }
     const result = await writeSetting(name, value);
     publisher.publishResult({
@@ -856,6 +866,11 @@ async function main(): Promise<void> {
             publisher.publishSettingTime(
               name,
               registerToTime(setting.timeFormat ?? 'hhmm', value),
+            );
+          } else if (setting.options) {
+            publisher.publishSettingOption(
+              name,
+              setting.options[value] ?? String(value),
             );
           }
         }

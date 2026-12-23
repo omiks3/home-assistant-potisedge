@@ -48,11 +48,16 @@ function settingsJson(registers: Map<number, number>) {
       time: setting.time ?? false,
       switch: setting.switch ?? false,
       icon: setting.icon ?? '',
-      // the time as it is written, so the page does not have to know how the
-      // inverter packs it
+      options: setting.options ?? null,
+      // the time/option as it is written, so the page does not have to know
+      // how the inverter packs it
       timeText:
         setting.time === true && value !== null
           ? registerToTime(setting.timeFormat ?? 'hhmm', value)
+          : null,
+      optionText:
+        setting.options && value !== null
+          ? setting.options[value] ?? String(value)
           : null,
       note: setting.note ?? '',
       value,
@@ -167,7 +172,7 @@ function page(): string {
   .sub { color: var(--muted); font-size: .8rem; margin-top: .1rem; }
   .unit { color: var(--muted); font-size: .85em; margin-left: .15rem; }
   .row { display: flex; gap: .4rem; align-items: center; justify-content: flex-end; }
-  input {
+  input, select {
     font: inherit; color: var(--text); background: var(--input);
     border: 1px solid var(--line); border-radius: 7px;
     padding: .35rem .5rem; width: 6.5rem; text-align: right;
@@ -321,14 +326,26 @@ function page(): string {
         row.togText = tog.querySelector('.togtext');
         setTd.appendChild(tog);
       } else {
-        var input = document.createElement('input');
-        input.type = 'text';
-        input.placeholder = s.time ? 'HH:MM' : '';
-        input.inputMode = s.time ? 'numeric' : 'decimal';
-        input.addEventListener('input', function () { input.dataset.dirty = '1'; });
-        input.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') { e.preventDefault(); doWrite(row); }
-        });
+        var input;
+        if (s.options) {
+          input = document.createElement('select');
+          s.options.forEach(function (label, index) {
+            var option = document.createElement('option');
+            option.value = String(index);
+            option.textContent = label;
+            input.appendChild(option);
+          });
+          input.addEventListener('change', function () { input.dataset.dirty = '1'; });
+        } else {
+          input = document.createElement('input');
+          input.type = 'text';
+          input.placeholder = s.time ? 'HH:MM' : '';
+          input.inputMode = s.time ? 'numeric' : 'decimal';
+          input.addEventListener('input', function () { input.dataset.dirty = '1'; });
+          input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); doWrite(row); }
+          });
+        }
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.textContent = 'Write';
@@ -421,7 +438,11 @@ function page(): string {
     data.named.forEach(function (s) {
       var row = rows[s.name];
       if (!row) return;
-      var shown = s.time ? (s.timeText || '') : (s.value == null ? '' : String(s.value));
+      var shown = s.time
+        ? (s.timeText || '')
+        : s.options
+          ? (s.optionText || '')
+          : (s.value == null ? '' : String(s.value));
       if (s.switch) {
         row.on = !!s.value;
         row.toggleEl.classList.toggle('on', row.on);
@@ -430,8 +451,14 @@ function page(): string {
       } else {
         row.valueEl.textContent = shown;
         var editing = document.activeElement === row.input;
-        if (!editing && row.input.dataset.dirty !== '1' && row.input.value !== shown) {
-          row.input.value = shown;
+        if (!editing && row.input.dataset.dirty !== '1') {
+          if (s.options) {
+            if (row.input.value !== String(s.value ?? 0)) {
+              row.input.value = String(s.value ?? 0);
+            }
+          } else if (row.input.value !== shown) {
+            row.input.value = shown;
+          }
         }
       }
     });

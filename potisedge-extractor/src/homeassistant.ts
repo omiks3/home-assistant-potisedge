@@ -81,7 +81,9 @@ export class HomeAssistantPublisher {
       ? 'text'
       : setting.switch === true
         ? 'switch'
-        : 'number';
+        : setting.options && setting.options.length > 0
+          ? 'select'
+          : 'number';
     const topic = `${this.config.discoveryPrefix}/${platform}/potisedge_setting_${name}/config`;
     if (this.discovered.has(`control-${name}`)) return;
     this.discovered.add(`control-${name}`);
@@ -91,7 +93,9 @@ export class HomeAssistantPublisher {
       object_id: `${DEVICE_IDENTIFIER}_setting_${name}`,
       state_topic: setting.time
         ? `${this.config.mqttPrefix}/potisedge/setting_${name}/time`
-        : `${this.config.mqttPrefix}/potisedge/setting_${name}/state`,
+        : platform === 'select'
+          ? `${this.config.mqttPrefix}/potisedge/setting_${name}/option`
+          : `${this.config.mqttPrefix}/potisedge/setting_${name}/state`,
       command_topic: `${this.config.mqttPrefix}/potisedge/set/${name}`,
       device: {
         identifiers: [DEVICE_IDENTIFIER],
@@ -103,6 +107,8 @@ export class HomeAssistantPublisher {
     };
     if (setting.time) {
       config.command_template = "{{ value | replace(':','') }}";
+    } else if (platform === 'select') {
+      config.options = setting.options;
     } else if (setting.switch === true) {
       config.payload_on = '1';
       config.payload_off = '0';
@@ -125,6 +131,16 @@ export class HomeAssistantPublisher {
     this.client.publish(
       `${this.config.mqttPrefix}/potisedge/setting_${name}/time`,
       text,
+      {retain: true, qos: 0},
+    );
+  }
+
+  /** Publish the chosen option label for a select setting, e.g. "Everyday". */
+  publishSettingOption(name: string, option: string): void {
+    if (!this.connected) return;
+    this.client.publish(
+      `${this.config.mqttPrefix}/potisedge/setting_${name}/option`,
+      option,
       {retain: true, qos: 0},
     );
   }
