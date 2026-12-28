@@ -15,24 +15,33 @@
  *     discharge slot, three of each.
  *
  * What is known about the time-based control was worked out by matching the
- * values against the app's own page (15-12 18:48):
+ * values against the app's own page (15-12 18:48) and the register list in
+ * the Senergy/APD-family Modbus protocol (V1.2):
  *
  *   app: Charge time 1      Start 00:00  End 00:00  Charge power 6000
  *                            Charge end SOC 100
  *        Discharge time 1   Start 00:00  End 00:00  Discharge power 6000
  *                            Discharge end SOC 10
  *
- *   0x2169  6000   the charge power of slot 1
+ *   0x2168  0      high word of the 32-bit charge power of slot 1
+ *   0x2169  6000   low word of the charge power of slot 1
  *   0x216A  100    the charge end SOC of slot 1
- *   0x216B  600
- *   0x216C  0      read only - the inverter will not take a value here
- *   0x216D  6000   the discharge power of slot 1
+ *   0x216B  600    charge end battery voltage of slot 1, 0.1 V (60.0 V)
+ *   0x216C  0      high word of the 32-bit discharge power of slot 1
+ *   0x216D  6000   low word of the discharge power of slot 1
  *   0x216E  10     the discharge end SOC of slot 1
- *   0x216F  400
- *   0x2170  0      read only
+ *   0x216F  400    discharge end battery voltage of slot 1, 0.1 V (40.0 V)
  *
- * and the same four registers again every eight, for slots 2 and 3.  The
- * times are in the dongle's own block, in HHMM:
+ * and then the same four registers for each of the six slots (charge 1,
+ * discharge 1, charge 2, discharge 2, charge 3, discharge 3): 0x2168-0x217F.
+ * 0x2180 (550 seen) is one more register after the last slot whose meaning
+ * is not known.  The end-voltage registers are the ones the notes called
+ * "600 for every charge slot and 400 for every discharge slot": they are the
+ * battery voltage at which the slot stops - 0 not used (so an end SOC alone
+ * stops it), and 0x216F read 2345 (234.5 V) once on 29-12 - impossible for a
+ * 48 V battery, and cleared by a restart.
+ *
+ * The times are in the dongle's own block, in HHMM:
  *
  *   0x5032  0      the start time of the first slot
  *   0x5034  0      the end time of the first slot
@@ -83,23 +92,26 @@ export interface Setting {
 /**
  * The time-based control: a charge slot and a discharge slot, three of each.
  *
- * Each slot is four registers: the power, the SOC to stop at, and two more
- * that the inverter will not take a value for.
+ * Each slot is four consecutive registers: the 32-bit power limit (high
+ * word, then low word, watts), the SOC to stop at (0-100 %), and the battery
+ * voltage to stop at in 0.1 V (0 = no voltage limit set).  The high word of
+ * the power is always 0 at the 6000 W maximum; it is kept so the whole slot
+ * can be read and written as one block.  See registers.test / control.test.
  */
 export const SLOTS: Array<{
   index: number;
   kind: 'charge' | 'discharge';
+  powerHigh: number;
   power: number;
   endSoc: number;
-  extra: number;
-  flag: number;
+  endVoltage: number;
 }> = [
-  {index: 1, kind: 'charge', power: 0x2169, endSoc: 0x216a, extra: 0x216b, flag: 0x216c},
-  {index: 1, kind: 'discharge', power: 0x216d, endSoc: 0x216e, extra: 0x216f, flag: 0x2170},
-  {index: 2, kind: 'charge', power: 0x2171, endSoc: 0x2172, extra: 0x2173, flag: 0x2174},
-  {index: 2, kind: 'discharge', power: 0x2175, endSoc: 0x2176, extra: 0x2177, flag: 0x2178},
-  {index: 3, kind: 'charge', power: 0x2179, endSoc: 0x217a, extra: 0x217b, flag: 0x217c},
-  {index: 3, kind: 'discharge', power: 0x217d, endSoc: 0x217e, extra: 0x217f, flag: 0x2180},
+  {index: 1, kind: 'charge', powerHigh: 0x2168, power: 0x2169, endSoc: 0x216a, endVoltage: 0x216b},
+  {index: 1, kind: 'discharge', powerHigh: 0x216c, power: 0x216d, endSoc: 0x216e, endVoltage: 0x216f},
+  {index: 2, kind: 'charge', powerHigh: 0x2170, power: 0x2171, endSoc: 0x2172, endVoltage: 0x2173},
+  {index: 2, kind: 'discharge', powerHigh: 0x2174, power: 0x2175, endSoc: 0x2176, endVoltage: 0x2177},
+  {index: 3, kind: 'charge', powerHigh: 0x2178, power: 0x2179, endSoc: 0x217a, endVoltage: 0x217b},
+  {index: 3, kind: 'discharge', powerHigh: 0x217c, power: 0x217d, endSoc: 0x217e, endVoltage: 0x217f},
 ];
 
 /**
@@ -409,7 +421,10 @@ export const SETTINGS_BLOCK = {
 /** The registers that may be written. */
 export const WRITABLE_BLOCKS: Array<{base: number; count: number}> = [
   {base: SETTINGS_BLOCK.base, count: SETTINGS_BLOCK.count},
-  {base: 0x2169, count: 0x18},
+  // the six time-based control slots, four registers each: power high word,
+  // power low word, end SOC, end battery voltage (0x2168-0x217F), and the
+  // unlabelled 0x2180 after them
+  {base: 0x2168, count: 0x19},
   // the twelve times of the time-based control, in pairs.  The registers
   // between them - which are not known - are left out on purpose.
   ...SLOT_TIMES.map((slot) => ({base: slot.start, count: 2})),

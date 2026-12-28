@@ -79,6 +79,35 @@ test("the meter's power registers are read as unsigned", () => {
   assert.strictEqual(byName.battery_power.kind, 's16');
 });
 
+test('the inverter\'s own AC measurement and diagnostics are published', () => {
+  // The Senergy/APD Modbus protocol (V1.2): 0x1001-0x1004 are the inverter's
+  // own L1 voltage / current / power (S32, 0.1 W), independent of the grid
+  // meter; 0x101D is its mode; 0x101E-0x1020 and 0x2013 are the error words.
+  // On 29-12 the meter-fed grid_voltage fell to 10.7 V while these still read
+  // 234.8 V, 3.21 A and -737.3 W (0xFFFF/E333) - so they are what shows a
+  // meter fault is a metre fault and not the grid.
+  const {FIELDS} = require('../build/src/registers.js');
+  const byName = Object.fromEntries(FIELDS.map((f) => [f.name, f]));
+  assert.strictEqual(byName.inverter_voltage.address, 0x1001);
+  assert.strictEqual(byName.inverter_voltage.kind, 'u16');
+  assert.strictEqual(byName.inverter_voltage.scale, 0.1);
+  assert.strictEqual(byName.inverter_current.address, 0x1002);
+  assert.strictEqual(byName.inverter_current.scale, 0.01);
+  assert.strictEqual(byName.inverter_power.address, 0x1003);
+  assert.strictEqual(byName.inverter_power.kind, 's32be');
+  assert.strictEqual(byName.inverter_power.scale, 0.1);
+  assert.ok(byName.inverter_power.plausible[0] < 0, 'signed: can go negative');
+  assert.strictEqual(byName.inverter_mode.address, 0x101d);
+  assert.strictEqual(byName.error_code_1.address, 0x101e);
+  assert.strictEqual(byName.error_code_2.address, 0x101f);
+  assert.strictEqual(byName.error_code_3.address, 0x1020);
+  assert.strictEqual(byName.battery_error.address, 0x2013);
+  assert.match(byName.error_code_3.description, /meter lost/i);
+  assert.match(byName.error_code_2.description, /grid under voltage/i);
+  assert.match(byName.error_code_2.description, /grid absent/i);
+  assert.match(byName.battery_error.description, /inverter-BMS/i);
+});
+
 test('the liveness counter is read on every poll', () => {
   const {EXTRA_ADDRESSES, LIVENESS_COUNTER} = require('../build/src/registers.js');
   assert.strictEqual(LIVENESS_COUNTER, 0x1064);

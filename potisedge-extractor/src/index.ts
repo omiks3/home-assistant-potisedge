@@ -6,7 +6,7 @@
  * cloud while we are connected, so each poll opens a connection, reads the
  * registers it needs and disconnects again.
  */
-import {ModbusClient, toSigned16} from './modbus';
+import {ModbusClient, toSigned16, toSigned32} from './modbus';
 import {resetSanity, restoreSanity, saneValue, sanityHistory} from './sanity';
 import {loadState, saveState} from './state';
 import {localTime} from './clock';
@@ -65,6 +65,10 @@ function decodeValue(
       break;
     case 'u32le':
       value = ((raw.get(field.address + 1) ?? 0) << 16) | first;
+      break;
+    case 's32be':
+      // two 16-bit registers, high word first, as a signed 32-bit value
+      value = toSigned32(((first << 16) | (raw.get(field.address + 1) ?? 0)) >>> 0);
       break;
     default:
       value = first;
@@ -603,7 +607,7 @@ async function main(): Promise<void> {
     [0x5014, 22],
     [0x504d, 15],
     [0x5070, 3],
-    [0x2169, 24],
+    [0x2168, 25],
     [0x1a33, 1],
   ];
   const wholeSettingRanges: Array<[number, number]> = [

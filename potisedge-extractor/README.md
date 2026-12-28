@@ -118,6 +118,38 @@ lose the count since the last full charge.
 |---|---|---|
 | `sensor.potisedge_inverter_temperature` | °C | `0x101C` |
 | `sensor.potisedge_dc_bus_voltage` | V | `0x1050` |
+| `sensor.potisedge_inverter_voltage` | V | `0x1001` |
+| `sensor.potisedge_inverter_current` | A | `0x1002` |
+| `sensor.potisedge_inverter_power` | W | `0x1003` (32-bit, 0.1 W) |
+| `sensor.potisedge_inverter_mode` | – | `0x101D` |
+| `sensor.potisedge_error_code_1` | bit field | `0x101E` |
+| `sensor.potisedge_error_code_2` | bit field | `0x101F` |
+| `sensor.potisedge_error_code_3` | bit field | `0x1020` |
+| `sensor.potisedge_battery_error` | bit field | `0x2013` |
+
+`inverter_voltage`, `inverter_current` and `inverter_power` are the
+**inverter's own** L1 AC measurements at its own terminal — they do not come
+from the grid meter and do not depend on it. They are there to tell the two
+apart when the meter data goes wrong: on 29-12 the meter-fed
+`grid_voltage` fell to 10.7 V and `grid_import_power` read −45 W while the
+inverter's own readings were still 234.8 V, 3.21 A and −737.3 W. The 32-bit
+power is signed — it is negative while power is flowing in (importing /
+charging).
+
+`inverter_mode` is 0 initial, 1 standby, 3 on-grid, 4 off-grid, 5 fault or
+9 shutdown. The four error words are bit fields; the bit meanings are in each
+sensor's description in Home Assistant (they come from the Senergy/APD
+Modbus protocol V1.2). The ones worth knowing about:
+
+* `error_code_2` — bit 1 grid under voltage, bit 2 grid absent, bit 13 grid abnormal
+* `error_code_3` — bit 5 data logger lost, **bit 6 meter lost**, bit 7 inverter lost
+* `battery_error` — bit 2 battery under voltage, bit 7 backup output voltage
+  abnormal, bit 8 communication error (inverter-BMS)
+
+When the meter's data went wrong on 29-12 none of these bits were set (the
+meter was still answering — just with wrong numbers), which is why the
+incident left nothing in the alarm log either. A genuinely missing meter sets
+bit 6 of `error_code_3`.
 
 ## Installation
 

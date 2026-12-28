@@ -84,11 +84,11 @@ function settingsJson(registers: Map<number, number>) {
     slots: SLOTS.map((slot) => ({
       index: slot.index,
       kind: slot.kind,
+      powerHigh: slot.powerHigh,
       power: slot.power,
       endSoc: slot.endSoc,
-      extra: slot.extra,
-      flag: slot.flag,
-      values: [slot.power, slot.endSoc, slot.extra, slot.flag].map(
+      endVoltage: slot.endVoltage,
+      values: [slot.power, slot.endSoc, slot.endVoltage, slot.powerHigh].map(
         (address) => registers.get(address) ?? null,
       ),
     })),
@@ -246,8 +246,8 @@ function page(): string {
 <h2>The time-based control slots</h2>
 <div class="card">
   <table id="slots">
-    <thead><tr><th>Slot</th><th class="num">Power</th><th class="num">End SOC</th>
-      <th class="num">Register 3</th><th class="num">Register 4</th></tr></thead>
+    <thead><tr><th>Slot</th><th class="num">Power (W)</th><th class="num">End SOC (%)</th>
+      <th class="num">End voltage (0.1 V)</th><th class="num">Power high word</th></tr></thead>
     <tbody></tbody>
   </table>
 </div>
@@ -256,7 +256,7 @@ function page(): string {
 <div class="card">
   <p class="sub" style="margin:.8rem .8rem 0">
     The dongle's settings block is 0x5014-0x50DB; the time-based control is
-    0x2169-0x2180. A register the inverter does not know will be refused.
+    0x2168-0x2180. A register the inverter does not know will be refused.
   </p>
   <form id="raw">
     <input id="rawaddr" placeholder="0x5014">
@@ -471,7 +471,7 @@ function page(): string {
     data.slots.forEach(function (s, i) {
       var tds = slotCells[i];
       if (!tds) return;
-      var regs = [s.power, s.endSoc, s.extra, s.flag];
+      var regs = [s.power, s.endSoc, s.endVoltage, s.powerHigh];
       for (var c = 0; c < 4; c++) {
         tds[c + 1].innerHTML = esc(s.values[c]) +
           ' <span class="mono">' + hex(regs[c]) + '</span>';

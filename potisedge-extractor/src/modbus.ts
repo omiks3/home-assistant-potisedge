@@ -54,6 +54,18 @@ export function toSigned16(value: number): number {
 }
 
 /**
+ * Signed 32 bit helper, for the registers that are pairs of 16 bit words.
+ *
+ * The inverter's own L1 power (`0x1003`/`0x1004`) is a signed 32 bit value in
+ * tenths of a watt, and it reads 0xFFFF/E333 (-7373, i.e. -737.3 W) while
+ * power is flowing in.
+ */
+export function toSigned32(value: number): number {
+  const unsigned = value >>> 0;
+  return unsigned >= 0x80000000 ? unsigned - 0x100000000 : unsigned;
+}
+
+/**
  * Group a list of addresses into the smallest set of consecutive ranges.
  * `maxGap` merges ranges that are close together, trading a few extra
  * registers for fewer requests.

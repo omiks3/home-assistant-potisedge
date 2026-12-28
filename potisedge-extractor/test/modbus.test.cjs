@@ -25,6 +25,14 @@ test('toSigned16 converts two complement powers', () => {
   assert.strictEqual(toSigned16(0x8000), -32768);
 });
 
+test('toSigned32 converts two complement 32 bit powers', () => {
+  const {toSigned32} = require('../build/src/modbus.js');
+  assert.strictEqual(toSigned32(0xffffe333), -7373); // -737.3 W
+  assert.strictEqual(toSigned32(0x00000032), 50);
+  assert.strictEqual(toSigned32(0x80000000), -2147483648);
+  assert.strictEqual(toSigned32(0x7fffffff), 2147483647);
+});
+
 test('concurrent operations are serialized on the one-client dongle', async () => {
   const net = require('node:net');
   let inFlight = 0;

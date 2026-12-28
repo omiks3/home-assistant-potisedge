@@ -12,7 +12,7 @@
  * therefore optional: if a register stops answering it is skipped, not fatal.
  */
 
-export type FieldKind = 'u16' | 's16' | 'u32be' | 'u32le';
+export type FieldKind = 'u16' | 's16' | 'u32be' | 'u32le' | 's32be';
 
 export interface Field {
   /** Home Assistant entity id suffix */
@@ -587,6 +587,114 @@ export const FIELDS: Field[] = [
     description: 'Grid frequency',
   },
 
+  // --- the inverter's own AC measurement and diagnostics ----------------
+  //
+  // The Senergy/APD-family protocol document (V1.2) lists these registers as
+  // the inverter's "real time data" at its own L1 terminal: L1 Voltage
+  // (0x1001), L1 Current (0x1002), L1 Power (0x1003/0x1004, S32, 0.1 W) and
+  // L1 Frequency (0x1005, above).  They are measured by the inverter itself
+  // and do NOT come from the grid meter (0x131A / 0x2F09), so they show what
+  // the inverter's own AC side is doing when the meter data goes wrong.
+  // Verified live on 29-12: 234.8 V, 3.21 A, -737.3 W (0xFFFF/E333) while the
+  // meter-fed grid_voltage was 10.7 V.
+  {
+    name: 'inverter_voltage',
+    address: 0x1001,
+    kind: 'u16',
+    scale: 0.1,
+    unit: 'V',
+    deviceClass: 'voltage',
+    stateClass: 'measurement',
+    plausible: [0, 300],
+    description:
+      "The inverter's own L1 AC voltage - internal measurement, independent " +
+      'of the grid meter (unlike grid_voltage, 0x131A)',
+  },
+  {
+    name: 'inverter_current',
+    address: 0x1002,
+    kind: 'u16',
+    scale: 0.01,
+    unit: 'A',
+    deviceClass: 'current',
+    stateClass: 'measurement',
+    plausible: [0, 100],
+    description:
+      "The inverter's own L1 AC current - internal measurement, independent " +
+      'of the grid meter',
+  },
+  {
+    name: 'inverter_power',
+    address: 0x1003,
+    kind: 's32be',
+    scale: 0.1,
+    unit: 'W',
+    deviceClass: 'power',
+    stateClass: 'measurement',
+    plausible: [-15000, 15000],
+    description:
+      "The inverter's own L1 AC power (32-bit signed, 0.1 W). Negative while " +
+      'power is flowing in (importing/charging) - measured by the inverter, ' +
+      'not the grid meter',
+  },
+  {
+    name: 'inverter_mode',
+    address: 0x101d,
+    kind: 'u16',
+    scale: 1,
+    stateClass: 'measurement',
+    plausible: [0, 20],
+    description:
+      'Inverter mode: 0 initial, 1 standby, 3 on-grid, 4 off-grid, 5 fault, ' +
+      '9 shutdown',
+  },
+  {
+    name: 'error_code_1',
+    address: 0x101e,
+    kind: 'u16',
+    scale: 1,
+    stateClass: 'measurement',
+    plausible: [0, 65535],
+    description:
+      'Error code word 1 (bit field): 0 inverter over dc-bias current, 1 ' +
+      'inverter relay abnormal, 2 remote off, 3 inverter over temperature, 4 ' +
+      'GFCI abnormal, 5 PV string reverse, 6 system type error, 7 fan ' +
+      'abnormal, 8 DC-link unbalance or under voltage, 9 DC-link over ' +
+      'voltage, 10 internal communication error, 11 software incompatibility, ' +
+      '12 internal storage error, 13 data inconsistency, 14 inverter ' +
+      'abnormal, 15 boost abnormal',
+  },
+  {
+    name: 'error_code_2',
+    address: 0x101f,
+    kind: 'u16',
+    scale: 1,
+    stateClass: 'measurement',
+    plausible: [0, 65535],
+    description:
+      'Error code word 2 (bit field): 0 grid over voltage, 1 grid under ' +
+      'voltage, 2 grid absent, 3 grid over frequency, 4 grid under frequency, ' +
+      '5 PV over voltage, 6 PV insulation abnormal, 7 leakage current ' +
+      'abnormal, 8 inverter in power limit state, 9 internal power supply ' +
+      'abnormal, 10 PV string abnormal, 11 PV under voltage, 12 PV ' +
+      'irradiation weak, 13 grid abnormal, 14 arc fault detection, 15 AC ' +
+      'moving average voltage high',
+  },
+  {
+    name: 'error_code_3',
+    address: 0x1020,
+    kind: 'u16',
+    scale: 1,
+    stateClass: 'measurement',
+    plausible: [0, 65535],
+    description:
+      'Error code word 3 (bit field): 1 logger/E-Display EEPROM fail, 3 ' +
+      'single tracker detect warning, 4 AFCI lost, 5 data logger lost, 6 ' +
+      'meter lost, 7 inverter lost, 8 grid N abnormal, 9 SPD defective, 10 ' +
+      'parallel ID warning, 11 parallel SYN signal warning, 12 parallel BAT ' +
+      'abnormal, 13 parallel GRID abnormal, 14 generator voltage abnormal',
+  },
+
   // --- battery ----------------------------------------------------------
   {
     name: 'battery_soc',
@@ -845,6 +953,23 @@ export const FIELDS: Field[] = [
     scale: 1,
     stateClass: 'measurement',
     description: 'BMS status word',
+  },
+  {
+    name: 'battery_error',
+    address: 0x2013,
+    kind: 'u16',
+    scale: 1,
+    stateClass: 'measurement',
+    plausible: [0, 65535],
+    description:
+      'Battery / backup error word 4 (bit field): 0 battery absent, 1 ' +
+      'battery over voltage, 2 battery under voltage, 3 battery discharge ' +
+      'over current, 4 battery over temperature, 5 battery under ' +
+      'temperature, 6 neutral live wire reversed, 7 backup output voltage ' +
+      'abnormal, 8 communication error (inverter-BMS), 9 internal ' +
+      'communication loss (E-M), 10 internal communication loss (M-D), 11 ' +
+      'DCDC abnormal, 12 backup over dc-bias voltage, 13 backup short ' +
+      'circuit, 14 backup over load',
   },
 
   // --- inverter ---------------------------------------------------------

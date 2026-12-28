@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.9.2
+
+- **The inverter's own AC measurement and its diagnostics, from the
+  Senergy/APD Modbus protocol V1.2.** The 29-12 incident (meter-fed grid
+  voltage collapsed to 0 while the battery started charging) showed the
+  extractor had no way to tell "the grid is at 0 V" from "the meter's data is
+  wrong". The protocol document identifies the inverter's own L1
+  measurements and the error words; they are now published:
+
+  | Entity | Register | Meaning |
+  |---|---|---|
+  | `sensor.potisedge_inverter_voltage` | `0x1001` | the inverter's own L1 AC voltage (V) |
+  | `sensor.potisedge_inverter_current` | `0x1002` | the inverter's own L1 AC current (A) |
+  | `sensor.potisedge_inverter_power` | `0x1003` (S32, 0.1 W) | the inverter's own L1 AC power (W, negative while importing) |
+  | `sensor.potisedge_inverter_mode` | `0x101D` | 0 initial, 1 standby, 3 on-grid, 4 off-grid, 5 fault, 9 shutdown |
+  | `sensor.potisedge_error_code_1` | `0x101E` | error word 1 (bit field) |
+  | `sensor.potisedge_error_code_2` | `0x101F` | error word 2: bit 1 grid under voltage, bit 2 grid absent, bit 13 grid abnormal |
+  | `sensor.potisedge_error_code_3` | `0x1020` | error word 3: bit 5 data logger lost, **bit 6 meter lost**, bit 7 inverter lost |
+  | `sensor.potisedge_battery_error` | `0x2013` | battery/backup error word 4: bit 2 battery under voltage, bit 7 backup output voltage abnormal, bit 8 inverter-BMS communication error |
+
+  Decoding a signed 32-bit value is new (`s32be`, `toSigned32` in
+  `modbus.ts`): the power pair reads e.g. `0xFFFF/E333` = −7373 = −737.3 W.
+- **The time-based control slot registers decoded.** The protocol lists each
+  of the six slots as four consecutive registers — 32-bit power (high word,
+  low word), end SOC, end battery voltage (0.1 V) — at `0x2168`–`0x217F`,
+  with `0x2180` an unlabelled register after them. The "register 3" of the
+  old notes is the slot's end battery voltage (600 = 60.0 V for charge, 400 =
+  40.0 V for discharge) and "register 4" was really the next slot's power
+  high word. The web page now shows these as *Power*, *End SOC*, *End
+  voltage* and *Power high word*; the write guard covers `0x2168`–`0x2180`
+  and the slot block is read from `0x2168`.
+
 ## 0.9.1
 
 - **Charge time 1's Frequency is now a setting.** The app's Work mode page was

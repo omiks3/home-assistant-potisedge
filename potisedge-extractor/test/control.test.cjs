@@ -27,6 +27,27 @@ test('the slots come in threes', () => {
   assert.strictEqual(charges.length, 3);
 });
 
+test('each slot is four registers: power high/low, end SOC, end voltage', () => {
+  // the Senergy/APD protocol V1.2 lists 0x2168/0x2169 as the 32-bit charge
+  // power of slot 1, 0x216A its end SOC and 0x216B its end battery voltage
+  // (0.1 V); discharge slot 1 is 0x216C-0x216F, and so on through 0x217F.
+  const expected = [
+    ['charge', 1, 0x2168, 0x2169, 0x216a, 0x216b],
+    ['discharge', 1, 0x216c, 0x216d, 0x216e, 0x216f],
+    ['charge', 2, 0x2170, 0x2171, 0x2172, 0x2173],
+    ['discharge', 2, 0x2174, 0x2175, 0x2176, 0x2177],
+    ['charge', 3, 0x2178, 0x2179, 0x217a, 0x217b],
+    ['discharge', 3, 0x217c, 0x217d, 0x217e, 0x217f],
+  ];
+  for (const [kind, index, high, power, soc, voltage] of expected) {
+    const slot = SLOTS.find((s) => s.kind === kind && s.index === index);
+    assert.strictEqual(slot.powerHigh, high, `${kind} ${index} power high`);
+    assert.strictEqual(slot.power, power, `${kind} ${index} power low`);
+    assert.strictEqual(slot.endSoc, soc, `${kind} ${index} end SOC`);
+    assert.strictEqual(slot.endVoltage, voltage, `${kind} ${index} end voltage`);
+  }
+});
+
 test('the frequency of charge time 1 is where the app writes it', () => {
   // the app showed Charge time 1 Frequency Everyday, and 0x2101 went 0 -> 1
   const frequency = SETTINGS.charge_1_frequency;
