@@ -656,13 +656,15 @@ export const FIELDS: Field[] = [
     stateClass: 'measurement',
     plausible: [0, 65535],
     description:
-      'Error code word 1 (bit field): 0 inverter over dc-bias current, 1 ' +
-      'inverter relay abnormal, 2 remote off, 3 inverter over temperature, 4 ' +
-      'GFCI abnormal, 5 PV string reverse, 6 system type error, 7 fan ' +
-      'abnormal, 8 DC-link unbalance or under voltage, 9 DC-link over ' +
-      'voltage, 10 internal communication error, 11 software incompatibility, ' +
-      '12 internal storage error, 13 data inconsistency, 14 inverter ' +
-      'abnormal, 15 boost abnormal',
+      'Error code word 1 (bit field) - the app / user-manual fault code in ' +
+      'brackets: 0 inverter over dc-bias current (C2), 1 inverter relay ' +
+      'abnormal (C3), 2 remote off (CN), 3 inverter over temperature (C5), 4 ' +
+      'GFCI abnormal (C6), 5 PV string reverse (B7), 6 system type error ' +
+      '(C7), 7 fan abnormal (C8), 8 DC-link unbalance or under voltage (C9), ' +
+      '9 DC-link over voltage (CA), 10 internal communication error (CB), 11 ' +
+      'software incompatibility (CC), 12 internal storage error (CD), 13 ' +
+      'data inconsistency (CE), 14 inverter abnormal (CF), 15 boost abnormal ' +
+      '(CG)',
   },
   {
     name: 'error_code_2',
@@ -672,13 +674,15 @@ export const FIELDS: Field[] = [
     stateClass: 'measurement',
     plausible: [0, 65535],
     description:
-      'Error code word 2 (bit field): 0 grid over voltage, 1 grid under ' +
-      'voltage, 2 grid absent, 3 grid over frequency, 4 grid under frequency, ' +
-      '5 PV over voltage, 6 PV insulation abnormal, 7 leakage current ' +
-      'abnormal, 8 inverter in power limit state, 9 internal power supply ' +
-      'abnormal, 10 PV string abnormal, 11 PV under voltage, 12 PV ' +
-      'irradiation weak, 13 grid abnormal, 14 arc fault detection, 15 AC ' +
-      'moving average voltage high',
+      'Error code word 2 (bit field) - the app / user-manual fault code in ' +
+      'brackets: 0 grid over voltage (A0), 1 grid under voltage (A1), 2 grid ' +
+      'absent (A2), 3 grid over frequency (A3), 4 grid under frequency (A4), ' +
+      '5 PV over voltage (B0), 6 PV insulation abnormal (B1), 7 leakage ' +
+      'current abnormal (B2), 8 inverter in power limit state (CL), 9 ' +
+      'internal power supply abnormal (C0), 10 PV string abnormal (B3), 11 ' +
+      'PV under voltage (B4), 12 PV irradiation weak (B5), 13 grid abnormal ' +
+      '(A6), 14 arc fault detection (no manual code), 15 AC moving average ' +
+      'voltage high (A7)',
   },
   {
     name: 'error_code_3',
@@ -688,11 +692,14 @@ export const FIELDS: Field[] = [
     stateClass: 'measurement',
     plausible: [0, 65535],
     description:
-      'Error code word 3 (bit field): 1 logger/E-Display EEPROM fail, 3 ' +
-      'single tracker detect warning, 4 AFCI lost, 5 data logger lost, 6 ' +
-      'meter lost, 7 inverter lost, 8 grid N abnormal, 9 SPD defective, 10 ' +
-      'parallel ID warning, 11 parallel SYN signal warning, 12 parallel BAT ' +
-      'abnormal, 13 parallel GRID abnormal, 14 generator voltage abnormal',
+      'Error code word 3 (bit field) - the app / user-manual fault code in ' +
+      'brackets: 1 logger/E-Display EEPROM fail (no manual code), 3 single ' +
+      'tracker detect warning (no manual code), 4 AFCI lost (no manual ' +
+      'code), 5 data logger lost (CH), 6 meter lost (CJ), 7 inverter lost ' +
+      '(no manual code), 8 grid N abnormal (A8), 9 SPD defective (no ' +
+      'manual code), 10 parallel ID warning (P1), 11 parallel SYN signal ' +
+      'warning (P2), 12 parallel BAT abnormal (P3), 13 parallel GRID ' +
+      'abnormal (P4), 14 generator voltage abnormal (no manual code)',
   },
 
   // --- battery ----------------------------------------------------------
@@ -962,14 +969,16 @@ export const FIELDS: Field[] = [
     stateClass: 'measurement',
     plausible: [0, 65535],
     description:
-      'Battery / backup error word 4 (bit field): 0 battery absent, 1 ' +
-      'battery over voltage, 2 battery under voltage, 3 battery discharge ' +
-      'over current, 4 battery over temperature, 5 battery under ' +
-      'temperature, 6 neutral live wire reversed, 7 backup output voltage ' +
-      'abnormal, 8 communication error (inverter-BMS), 9 internal ' +
-      'communication loss (E-M), 10 internal communication loss (M-D), 11 ' +
-      'DCDC abnormal, 12 backup over dc-bias voltage, 13 backup short ' +
-      'circuit, 14 backup over load',
+      'Battery / backup error word 4 (bit field) - the app / user-manual ' +
+      'fault code in brackets: 0 battery absent (D1), 1 battery over voltage ' +
+      '(D2), 2 battery under voltage / app "Low battery" (D3), 3 battery ' +
+      'discharge over current (D4), 4 battery over temperature (D5), 5 ' +
+      'battery under temperature (D6), 6 neutral live wire reversed (A8), 7 ' +
+      'backup output voltage abnormal (D7), 8 communication error ' +
+      'inverter-BMS (D8), 9 internal communication loss E-M (D9), 10 ' +
+      'internal communication loss M-D (DA), 11 DCDC abnormal (CU), 12 ' +
+      'backup over dc-bias voltage (CP), 13 backup short circuit (DB), 14 ' +
+      'backup over load (DC)',
   },
 
   // --- inverter ---------------------------------------------------------

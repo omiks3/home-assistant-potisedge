@@ -141,10 +141,26 @@ charging).
 sensor's description in Home Assistant (they come from the Senergy/APD
 Modbus protocol V1.2). The ones worth knowing about:
 
-* `error_code_2` — bit 1 grid under voltage, bit 2 grid absent, bit 13 grid abnormal
-* `error_code_3` — bit 5 data logger lost, **bit 6 meter lost**, bit 7 inverter lost
-* `battery_error` — bit 2 battery under voltage, bit 7 backup output voltage
-  abnormal, bit 8 communication error (inverter-BMS)
+* `error_code_2` — bit 1 grid under voltage (**A1**), bit 2 grid absent
+  (**A2**), bit 13 grid abnormal (**A6**)
+* `error_code_3` — bit 5 data logger lost (**CH**), **bit 6 meter lost
+  (CJ)**, bit 7 inverter lost (no manual code)
+* `battery_error` — bit 2 battery under voltage / app "Low battery"
+  (**D3**), bit 7 backup output voltage abnormal (**D7**), bit 8
+  communication error inverter-BMS (**D8**)
+
+The **A/B/C/D/P letter codes** in brackets are the fault codes the app's Log
+page and the inverter user manual (section 8.2, Inverter Troubleshooting)
+show — e.g. the app's `A1-Grid under voltage`, `A2-Grid absent`,
+`D3-Low battery`, `D7-Backup output voltage abnormal` and
+`D8-Communication error(Inverter-BMS)` are the manual's A1, A2, D3, D7 and
+D8, and each one is a single bit in one of the four error words. The mapping
+is not by letter: A1/A2/A3/A4/A0/A6/A7 are bits 1/2/3/4/0/13/15 of
+`error_code_2` (`0x101F`), D1–D8 and A8 are in `battery_error` (`0x2013`),
+C-codes are mostly in `error_code_1` (`0x101E`), and parallel/logger/meter
+codes are in `error_code_3` (`0x1020`). A few protocol bits have no code in
+the manual (arc fault, AFCI lost, SPD defective, generator voltage abnormal,
+…).
 
 When the meter's data went wrong on 29-12 none of these bits were set (the
 meter was still answering — just with wrong numbers), which is why the

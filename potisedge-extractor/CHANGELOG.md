@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.3
+
+- **The app / user-manual fault code letters on the error-word sensors.** The
+  app's Log page and the inverter user manual (§8.2 Inverter Troubleshooting)
+  use codes like `A1-Grid under voltage`, `A2-Grid absent`, `D3-Low battery`,
+  `D7-Backup output voltage abnormal` and `D8-Communication error
+  (Inverter-BMS)`. Those are exactly the bits of the four error words
+  (`0x101E`, `0x101F`, `0x1020`, `0x2013`), so each bit in the descriptions
+  now carries its manual code, e.g. bit 6 of `0x1020` = meter lost (`CJ`),
+  bit 2 of `0x2013` = battery under voltage (`D3`). The A..D/P letters are
+  the manual's groups (A grid, B PV, C inverter/comms, D battery/backup,
+  P parallel); the bits themselves are scattered across the four words.
+
 ## 0.9.2
 
 - **The inverter's own AC measurement and its diagnostics, from the

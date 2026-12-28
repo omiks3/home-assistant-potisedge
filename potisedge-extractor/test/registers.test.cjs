@@ -103,9 +103,15 @@ test('the inverter\'s own AC measurement and diagnostics are published', () => {
   assert.strictEqual(byName.error_code_3.address, 0x1020);
   assert.strictEqual(byName.battery_error.address, 0x2013);
   assert.match(byName.error_code_3.description, /meter lost/i);
+  assert.match(byName.error_code_3.description, /meter lost \(CJ\)/);
   assert.match(byName.error_code_2.description, /grid under voltage/i);
-  assert.match(byName.error_code_2.description, /grid absent/i);
+  assert.match(byName.error_code_2.description, /grid under voltage \(A1\)/);
+  assert.match(byName.error_code_2.description, /grid absent \(A2\)/);
   assert.match(byName.battery_error.description, /inverter-BMS/i);
+  // the app / user-manual fault code letters the app's Log page shows
+  assert.match(byName.battery_error.description, /under voltage.*\(D3\)/);
+  assert.match(byName.battery_error.description, /abnormal \(D7\)/);
+  assert.match(byName.battery_error.description, /inverter-BMS \(D8\)/);
 });
 
 test('the liveness counter is read on every poll', () => {
