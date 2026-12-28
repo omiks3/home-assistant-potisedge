@@ -138,7 +138,7 @@ charging).
 
 `inverter_mode` is 0 initial, 1 standby, 3 on-grid, 4 off-grid, 5 fault or
 9 shutdown. The four error words are bit fields; the bit meanings are in each
-sensor's description in Home Assistant (they come from the Senergy/APD
+sensor's definition in the add-on source (they come from the Senergy/APD
 Modbus protocol V1.2). The ones worth knowing about:
 
 * `error_code_2` — bit 1 grid under voltage (**A1**), bit 2 grid absent
