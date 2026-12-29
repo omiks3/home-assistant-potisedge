@@ -16,9 +16,11 @@ import {
   SETTINGS_BLOCK,
   SLOTS,
   isWritable,
+  optionText,
   registerToTime,
   settingByAddress,
   settingByName,
+  settingDisplayValue,
 } from './control';
 
 export interface WebUiOptions {
@@ -36,7 +38,13 @@ export interface WebUiOptions {
 /** The settings, ready for the page. */
 function settingsJson(registers: Map<number, number>) {
   const named = Object.entries(SETTINGS).map(([name, setting]) => {
-    const value = registers.get(setting.address) ?? null;
+    const raw = registers.get(setting.address) ?? null;
+    const value =
+      raw === null
+        ? null
+        : setting.time === true
+          ? raw
+          : settingDisplayValue(setting, raw);
     return {
       name,
       label: setting.name,
@@ -49,16 +57,15 @@ function settingsJson(registers: Map<number, number>) {
       switch: setting.switch ?? false,
       icon: setting.icon ?? '',
       options: setting.options ?? null,
+      optionValues: setting.optionValues ?? null,
       // the time/option as it is written, so the page does not have to know
       // how the inverter packs it
       timeText:
-        setting.time === true && value !== null
-          ? registerToTime(setting.timeFormat ?? 'hhmm', value)
+        setting.time === true && raw !== null
+          ? registerToTime(setting.timeFormat ?? 'hhmm', raw)
           : null,
       optionText:
-        setting.options && value !== null
-          ? setting.options[value] ?? String(value)
-          : null,
+        setting.options && raw !== null ? optionText(setting, raw) : null,
       note: setting.note ?? '',
       value,
     };
@@ -329,9 +336,11 @@ function page(): string {
         var input;
         if (s.options) {
           input = document.createElement('select');
+          var optionValues = s.optionValues ||
+            s.options.map(function (_, index) { return index; });
           s.options.forEach(function (label, index) {
             var option = document.createElement('option');
-            option.value = String(index);
+            option.value = String(optionValues[index]);
             option.textContent = label;
             input.appendChild(option);
           });
@@ -607,6 +616,15 @@ export function checkTarget(target: string, value: number): {
     if (named.time === true && !isClockTime(value)) {
       return {error: `${named.name} is not a valid HHMM time`};
     }
+    if (
+      named.options &&
+      named.optionValues &&
+      !named.optionValues.includes(value)
+    ) {
+      return {
+        error: `${named.name} must be one of ${named.optionValues.join(', ')}`,
+      };
+    }
     return {address: named.address};
   }
   let address: number | undefined;
@@ -627,6 +645,15 @@ export function checkTarget(target: string, value: number): {
   }
   if (known?.time === true && !isClockTime(value)) {
     return {error: `${known.name} is not a valid HHMM time`};
+  }
+  if (
+    known?.options &&
+    known.optionValues &&
+    !known.optionValues.includes(value)
+  ) {
+    return {
+      error: `${known.name} must be one of ${known.optionValues.join(', ')}`,
+    };
   }
   return {address};
 }

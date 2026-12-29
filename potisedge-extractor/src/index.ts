@@ -23,10 +23,14 @@ import {
   SETTINGS,
   SETTINGS_BLOCK,
   nowWindowReached,
+  optionText,
+  optionValue,
   registerToTime,
   settingByAddress,
   settingByName,
+  settingDisplayValue,
   settingFields,
+  settingRegisterValue,
   timeToRegister,
   windowOpen,
 } from './control';
@@ -304,13 +308,21 @@ async function main(): Promise<void> {
     const address = checked.address;
     // a time is given as HH:MM and packed into the register the way the
     // inverter keeps it - the hour in the high byte and the minute in the
-    // low one, for the time-based control slots
+    // low one, for the time-based control slots.  A scaled setting is given
+    // in its own unit (e.g. volts) and converted back to the tenths register.
     const setting = settingByAddress(address);
-    const rounded = Math.round(value);
-    const toWrite =
-      setting?.time === true
-        ? timeToRegister(setting.timeFormat ?? 'hhmm', rounded)
-        : rounded;
+    let toWrite: number;
+    let written: number;
+    if (setting?.time === true) {
+      written = Math.round(value);
+      toWrite = timeToRegister(setting.timeFormat ?? 'hhmm', written);
+    } else if (setting && setting.scale !== undefined) {
+      toWrite = settingRegisterValue(setting, value);
+      written = settingDisplayValue(setting, toWrite);
+    } else {
+      toWrite = Math.round(value);
+      written = toWrite;
+    }
     let lastError = 'the write did not take';
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
@@ -320,9 +332,9 @@ async function main(): Promise<void> {
         if (readBack === toWrite) {
           console.log(
             `set 0x${address.toString(16)} (${settingByAddress(address)?.name ?? 'a register'}) ` +
-              `to ${rounded}, it reads ${readBack}`,
+              `to ${written}, it reads ${readBack}`,
           );
-          return {ok: true, value: rounded, readBack, address};
+          return {ok: true, value: written, readBack, address};
         }
         lastError = `read-back was ${readBack ?? 'nothing'}, expected ${toWrite}`;
         console.error(
@@ -336,7 +348,7 @@ async function main(): Promise<void> {
       }
       await wait(200);
     }
-    return {ok: false, error: lastError, value: rounded, address};
+    return {ok: false, error: lastError, value: written, address};
   }
 
   /**
@@ -466,8 +478,8 @@ async function main(): Promise<void> {
       const index = setting?.options?.findIndex(
         (option) => option.toLowerCase() === text.toLowerCase(),
       );
-      if (index !== undefined && index >= 0) {
-        value = index;
+      if (setting && index !== undefined && index >= 0) {
+        value = optionValue(setting, index);
       } else {
         publisher.publishResult({ok: false, error: `"${payload}" is not a number`});
         return;
@@ -872,10 +884,7 @@ async function main(): Promise<void> {
               registerToTime(setting.timeFormat ?? 'hhmm', value),
             );
           } else if (setting.options) {
-            publisher.publishSettingOption(
-              name,
-              setting.options[value] ?? String(value),
-            );
+            publisher.publishSettingOption(name, optionText(setting, value));
           }
         }
 

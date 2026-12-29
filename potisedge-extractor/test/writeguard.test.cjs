@@ -17,6 +17,37 @@ test('the charge frequency accepts once or everyday only', () => {
   assert.ok(checkTarget('charge_1_frequency', -1).error !== undefined);
 });
 
+test('the work mode accepts only its three real values', () => {
+  // 0 self-consumption, 1 feed-in priority, 3 back-up; 2 is not a work mode
+  // on this firmware (0x1A18 = 1049)
+  assert.strictEqual(checkTarget('hybrid_work_mode', 0).error, undefined);
+  assert.strictEqual(checkTarget('hybrid_work_mode', 1).error, undefined);
+  assert.strictEqual(checkTarget('hybrid_work_mode', 3).error, undefined);
+  assert.ok(checkTarget('hybrid_work_mode', 2).error !== undefined);
+  assert.ok(checkTarget('hybrid_work_mode', 4).error !== undefined);
+});
+
+test('the new switches and limits accept their ranges', () => {
+  assert.strictEqual(checkTarget('time_based_control', 0).error, undefined);
+  assert.strictEqual(checkTarget('time_based_control', 1).error, undefined);
+  assert.ok(checkTarget('time_based_control', 2).error !== undefined);
+  assert.strictEqual(checkTarget('capacity_mode', 0).error, undefined);
+  assert.strictEqual(checkTarget('capacity_mode', 1).error, undefined);
+  assert.ok(checkTarget('capacity_mode', 2).error !== undefined);
+  assert.strictEqual(checkTarget('charge_by_grid_end_soc', 100).error, undefined);
+  assert.ok(checkTarget('charge_by_grid_end_soc', 101).error !== undefined);
+  // the voltage is in V, with the register in tenths
+  assert.strictEqual(
+    checkTarget('charge_by_grid_end_voltage', 60).error,
+    undefined,
+  );
+  assert.strictEqual(
+    checkTarget('charge_by_grid_end_voltage', 59.5).error,
+    undefined,
+  );
+  assert.ok(checkTarget('charge_by_grid_end_voltage', 61).error !== undefined);
+});
+
 test('a time is checked against the range a time can have', () => {
   assert.strictEqual(checkTarget('charge_1_start_time', 301).error, undefined);
   assert.strictEqual(checkTarget('charge_1_start_time', 5).error, undefined);

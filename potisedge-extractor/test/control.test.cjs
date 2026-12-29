@@ -58,6 +58,79 @@ test('the frequency of charge time 1 is where the app writes it', () => {
   assert.ok(isWritable(0x2101));
 });
 
+test('time pairs 2 and 3 have their frequency settings too', () => {
+  // CloudInverter Remote Setting: 0x2101, 0x2106 and 0x210B
+  assert.strictEqual(SETTINGS.charge_2_frequency.address, 0x2106);
+  assert.strictEqual(SETTINGS.charge_3_frequency.address, 0x210b);
+  for (const name of ['charge_1_frequency', 'charge_2_frequency', 'charge_3_frequency']) {
+    assert.deepStrictEqual(SETTINGS[name].options, ['Once', 'Everyday']);
+    assert.ok(isWritable(SETTINGS[name].address));
+  }
+});
+
+test('the work mode and switches decoded from the CloudInverter portal', () => {
+  // Remote Setting: work mode 0x2100 (0 self-consumption, 1 feed-in priority,
+  // 3 back-up on this firmware), Time-based Control 0x214C, Capacity Mode
+  // 0x2124, Charge by Grid 0x2115, end SOC 0x2117, end voltage 0x2148.
+  const mode = SETTINGS.hybrid_work_mode;
+  assert.strictEqual(mode.address, 0x2100);
+  assert.deepStrictEqual(mode.optionValues, [0, 1, 3]);
+  assert.strictEqual(mode.options.length, 3);
+  assert.ok(isWritable(0x2100));
+
+  const tbc = SETTINGS.time_based_control;
+  assert.strictEqual(tbc.address, 0x214c);
+  assert.strictEqual(tbc.switch, true);
+  assert.ok(isWritable(0x214c));
+
+  const capacity = SETTINGS.capacity_mode;
+  assert.strictEqual(capacity.address, 0x2124);
+  assert.deepStrictEqual(capacity.options, ['SOC(%)', 'Voltage(V)']);
+
+  const endSoc = SETTINGS.charge_by_grid_end_soc;
+  assert.strictEqual(endSoc.address, 0x2117);
+  assert.strictEqual(endSoc.unit, '%');
+
+  const endVoltage = SETTINGS.charge_by_grid_end_voltage;
+  assert.strictEqual(endVoltage.address, 0x2148);
+  assert.strictEqual(endVoltage.scale, 0.1);
+  assert.strictEqual(endVoltage.unit, 'V');
+});
+
+test('the options can map labels to register values that are not the index', () => {
+  const {
+    optionText,
+    optionValue,
+    settingDisplayValue,
+    settingRegisterValue,
+  } = require('../build/src/control.js');
+  const mode = SETTINGS.hybrid_work_mode;
+  assert.strictEqual(optionValue(mode, 2), 3);
+  assert.strictEqual(optionText(mode, 0), 'Self-consumption mode');
+  assert.strictEqual(optionText(mode, 3), 'Back-up mode');
+  assert.strictEqual(optionText(mode, 2), '2');
+  // a scaled setting shows volts and writes tenths of a volt
+  const endVoltage = SETTINGS.charge_by_grid_end_voltage;
+  assert.strictEqual(settingDisplayValue(endVoltage, 600), 60);
+  assert.strictEqual(settingRegisterValue(endVoltage, 60), 600);
+  assert.strictEqual(settingRegisterValue(endVoltage, 60.5), 605);
+});
+
+test('every slot has an end battery voltage setting, in volts', () => {
+  for (const slot of SLOTS) {
+    const name = `${slot.kind}_${slot.index}_end_voltage`;
+    const setting = SETTINGS[name];
+    assert.ok(setting, `${name} should be a setting`);
+    assert.strictEqual(setting.address, slot.endVoltage);
+    assert.strictEqual(setting.scale, 0.1);
+    assert.strictEqual(setting.unit, 'V');
+    assert.ok(isWritable(slot.endVoltage));
+    // 600 raw reads 60.0 V, the form the portal shows
+    const {settingDisplayValue} = require('../build/src/control.js');
+    assert.strictEqual(settingDisplayValue(setting, 600), 60);
+  }
+});
+
 test('a setting can be found by name and by address', () => {
   const byName = settingByName('charge_1_power');
   assert.ok(byName);

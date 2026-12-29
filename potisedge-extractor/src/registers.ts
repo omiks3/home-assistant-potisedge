@@ -576,6 +576,24 @@ export const FIELDS: Field[] = [
     description: 'Grid voltage',
   },
   {
+    name: 'grid_meter_current',
+    // 0x131D/0x131E is the meter's measured L1 grid current (S32, 0.01 A),
+    // confirmed on 29-12 during the fault: -2.10 A while 0x131A was 19.0 V
+    // and 0x1300/0x1301 was -40.0 W (19.0 x -2.10 = -39.9). The vendor app's
+    // Grid page shows its own value derived from power / voltage, so it does
+    // not have to match this register.
+    address: 0x131d,
+    kind: 's32be',
+    scale: 0.01,
+    unit: 'A',
+    deviceClass: 'current',
+    stateClass: 'measurement',
+    plausible: [-100, 100],
+    description:
+      'Grid meter L1 current (32-bit signed, 0.01 A). The vendor app derives ' +
+      'its displayed grid current from power / voltage instead',
+  },
+  {
     name: 'grid_frequency',
     address: 0x1005,
     kind: 'u16',
@@ -1003,6 +1021,19 @@ export const FIELDS: Field[] = [
     stateClass: 'measurement',
     plausible: [300, 450],
     description: 'DC link voltage',
+  },
+  {
+    name: 'running_hours',
+    // 0x1024 is the portal's H-Total. Matched against the CloudInverter
+    // history: 348 on 23-12 11:38 and 491/492 on 29-12, incrementing about
+    // every 55-60 minutes.
+    address: 0x1024,
+    kind: 'u16',
+    scale: 1,
+    unit: 'h',
+    stateClass: 'total_increasing',
+    plausible: [0, 65535],
+    description: 'H-Total - inverter running hours',
   },
 ];
 

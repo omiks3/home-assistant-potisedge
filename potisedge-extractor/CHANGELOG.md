@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.9.4
+
+- **The rest of the Work mode settings, decoded from the CloudInverter portal.**
+  The portal's own Remote Setting form (its frontend JavaScript and
+  `getDeviceShadow_v2` response) gives the field-to-register map; all of it
+  matches the live registers on 29-12. New entities and settings:
+
+  | Entity | Register | Meaning |
+  |---|---|---|
+  | `select.potisedge_setting_hybrid_work_mode` | `0x2100` | Work mode: 0 Self-consumption, 1 Feed-in priority, 3 Back-up (this firmware's `0x1A18` = 1049; on older firmware 2 was Time-based control) |
+  | `switch.potisedge_setting_time_based_control` | `0x214C` | Time-based Control switch (the previously unfound switch) |
+  | `select.potisedge_setting_capacity_mode` | `0x2124` | Capacity Mode: 0 SOC(%), 1 Voltage(V) |
+  | `number.potisedge_setting_charge_by_grid_end_soc` | `0x2117` | Charge by grid to (%) |
+  | `number.potisedge_setting_charge_by_grid_end_voltage` | `0x2148` | Charge-by-grid end battery voltage, register in 0.1 V, shown/written in V |
+  | `select.potisedge_setting_charge_2_frequency` / `_3_` | `0x2106` / `0x210B` | Frequency (Once/Everyday) of time pairs 2 and 3 |
+  | `number.potisedge_setting_<charge|discharge>_<n>_end_voltage` | `0x216B`, `0x216F`, ... | Each slot's end battery voltage, register in 0.1 V, shown/written in V |
+
+  `select` settings can now map their labels to register values that are not
+  the option index (`optionValues`), and number settings can carry a scale
+  (`scale`, e.g. 0.1 V). The write guard covers `0x2100`–`0x2117`, `0x2124`,
+  `0x2148` and `0x214C`, and refuses work-mode value 2 on this firmware.
+
+- **New sensors:** `sensor.potisedge_running_hours` is `0x1024`, the portal's
+  H-Total (inverter running hours; matched 348 on 23-12 and 491/492 on 29-12).
+  `sensor.potisedge_grid_meter_current` is `0x131D`/`0x131E`, the meter's
+  measured grid L1 current (S32, 0.01 A). The vendor app's Grid current is
+  cloud-derived from power/voltage, so it may differ from this register.
+
 ## 0.9.3
 
 - **The app / user-manual fault code letters on the error-word sensors.** The

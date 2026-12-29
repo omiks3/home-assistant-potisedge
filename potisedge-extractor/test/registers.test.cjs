@@ -193,3 +193,17 @@ test('a negative amount of energy is kept out', () => {
   assert.strictEqual(saneValue(daily, 2, 12, none), 2);
   assert.strictEqual(saneValue(daily, -1.5, 12, none), 2, 'a negative daily is kept out');
 });
+
+test('the running hours and the grid meter current are decoded', () => {
+  const {FIELDS} = require('../build/src/registers.js');
+  const byName = Object.fromEntries(FIELDS.map((f) => [f.name, f]));
+  // 0x1024 is the CloudInverter H-Total
+  assert.strictEqual(byName.running_hours.address, 0x1024);
+  assert.strictEqual(byName.running_hours.kind, 'u16');
+  assert.strictEqual(byName.running_hours.unit, 'h');
+  // 0x131D/0x131E is the measured grid L1 current (S32, 0.01 A)
+  assert.strictEqual(byName.grid_meter_current.address, 0x131d);
+  assert.strictEqual(byName.grid_meter_current.kind, 's32be');
+  assert.strictEqual(byName.grid_meter_current.scale, 0.01);
+  assert.strictEqual(byName.grid_meter_current.unit, 'A');
+});

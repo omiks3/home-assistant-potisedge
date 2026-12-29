@@ -46,10 +46,28 @@
  *   0x5032  0      the start time of the first slot
  *   0x5034  0      the end time of the first slot
  *
- * The work mode itself - self-consumption, feed-in priority, back-up - and the
- * "charge by grid" and "time based control" switches have not been pinned down
- * yet, so the whole of the dongle's settings block is published and can be
- * written by address.
+ * The work mode and switches were decoded on 29-12-2026 from the CloudInverter
+ * portal's own Remote Setting form (the field -> register map in its frontend
+ * JavaScript) and confirmed against the live registers and the portal's
+ * shadow:
+ *
+ *   0x2100  Work mode             0 Self-consumption, 1 Feed-in priority,
+ *                                 3 Back-up (2 was Time-based control on
+ *                                 firmware with 0x1A18 < 1047; this unit's
+ *                                 0x1A18 is 1049, so the options are 0/1/3)
+ *   0x214C  Time-based Control    switch: 1 on, 0 off
+ *   0x2124  Capacity Mode         0 SOC(%), 1 Voltage(V)
+ *   0x2115  Charge by Grid        switch: 1 on, 0 off
+ *   0x2117  Charge by grid to     SOC %, when Capacity Mode is SOC(%)
+ *   0x2148  Charge by grid end    battery voltage, 0.1 V, when Capacity Mode
+ *           battery voltage      is Voltage(V) (600 = 60.0 V)
+ *   0x1A18  feature/version gate  >= 1047 enables the 0x214C switch;
+ *                                 >= 1049 enables Capacity Mode and the
+ *                                 voltage-end fields
+ *
+ * The Frequency of time pair 2 is 0x2106 and of pair 3 is 0x210B (0 Once,
+ * 1 Everyday).  The whole of the dongle's settings block is still published
+ * and can be written by address.
  */
 import type {Field} from './registers';
 
@@ -85,8 +103,45 @@ export interface Setting {
   timeFormat?: 'hhmm' | 'packed';
   /** the values it can be set to, for a drop down */
   options?: string[];
+  /**
+   * The register values the options stand for, when they are not simply the
+   * option's index.  Work mode, for example, has options 0, 1 and 3.
+   */
+  optionValues?: number[];
+  /**
+   * Multiply the register by this to get the value shown to the user (0.1
+   * for the tenths-of-a-volt registers).  Written values are divided by it.
+   */
+  scale?: number;
   /** what is known about it */
   note?: string;
+}
+
+/** The raw register value of an option, by its index in setting.options. */
+export function optionValue(setting: Setting, index: number): number {
+  return setting.optionValues?.[index] ?? index;
+}
+
+/** The option label for a raw register value. */
+export function optionText(setting: Setting, value: number): string {
+  const index = setting.optionValues
+    ? setting.optionValues.indexOf(value)
+    : value;
+  const label = setting.options?.[index];
+  return label ?? String(value);
+}
+
+/** A setting's value as shown to the user (register value times scale). */
+export function settingDisplayValue(setting: Setting, value: number): number {
+  const scale = setting.scale ?? 1;
+  if (scale === 1) return value;
+  return Math.round(value * scale * 1000) / 1000;
+}
+
+/** A value the user wrote as the raw register value to write. */
+export function settingRegisterValue(setting: Setting, value: number): number {
+  const scale = setting.scale ?? 1;
+  return scale === 1 ? Math.round(value) : Math.round(value / scale);
 }
 
 /**
@@ -279,8 +334,9 @@ export const READ_ONLY: number[] = GRID_PARAMETERS.map((p) => p.address);
 /**
  * The settings that can be written by name.
  *
- * The addresses of the work mode and the switches have not been found yet;
- * everything in the 0x5000 block can be written by address instead.
+ * The work mode block, the switches and the time-based control slots are all
+ * named below after the CloudInverter portal decode (29-12-2026); the rest of
+ * the 0x5000 block can still be written by address.
  */
 export const SETTINGS: Record<string, Setting> = {};
 
@@ -305,13 +361,23 @@ for (const slot of SLOTS) {
     step: 1,
     note: 'The state of charge the slot stops at',
   };
+  SETTINGS[`${prefix}_end_voltage`] = {
+    address: slot.endVoltage,
+    name: `${what} end battery voltage of slot ${slot.index}`,
+    unit: 'V',
+    scale: 0.1,
+    min: 0,
+    max: 60,
+    step: 0.1,
+    note: 'The battery voltage the slot stops at, when Capacity Mode is Voltage(V)',
+  };
 }
 
 /**
- * The work mode and the switches, as far as they are known.
+ * The dongle's own view of the first slot's SOC limits.
  *
- * These are the dongle's own view of the schedule - the times and the SOC
- * limits of the first slot - and the inverter's copy of the limits.
+ * The inverter's copy of the same settings is in the 0x2168 block above; the
+ * dongle keeps its own mirror in the 0x5000 block.
  */
 SETTINGS['slot1_end_soc_charge'] = {
   address: 0x5037,
@@ -381,36 +447,93 @@ SETTINGS['charge_by_grid'] = {
 };
 
 /**
- * The Frequency of Charge time 1.
+ * The Frequency of each time pair.
  *
  * The app's Work mode page has a Frequency for each window. Changing Charge
  * time 1's to Everyday moved `0x2101` from 0 to 1; it had been 0 while the app
  * showed Once. 0 = Once (the window clears its times after it fires), 1 =
- * Everyday (the times stay and the window fires every day).
+ * Everyday (the times stay and the window fires every day).  Time pair 2's
+ * frequency is `0x2106` and pair 3's is `0x210B` (CloudInverter portal, 29-12).
  */
-SETTINGS['charge_1_frequency'] = {
-  address: 0x2101,
-  name: 'Charge time 1 frequency',
-  min: 0,
-  max: FREQUENCY_OPTIONS.length - 1,
-  step: 1,
-  options: FREQUENCY_OPTIONS,
-  note: 'How often Charge time 1 repeats: Once or Everyday',
-};
+for (const [name, address, label] of [
+  ['charge_1_frequency', 0x2101, 'Charge time 1'],
+  ['charge_2_frequency', 0x2106, 'Charge time 2'],
+  ['charge_3_frequency', 0x210b, 'Charge time 3'],
+] as Array<[string, number, string]>) {
+  SETTINGS[name] = {
+    address,
+    name: `${label} frequency`,
+    min: 0,
+    max: FREQUENCY_OPTIONS.length - 1,
+    step: 1,
+    options: FREQUENCY_OPTIONS,
+    note: `How often ${label} repeats: Once or Everyday`,
+  };
+}
 
 /**
- * The work mode - self-consumption, feed-in priority or back-up - and the
- * "time based control" switch.
+ * The work mode and switches, decoded from the CloudInverter portal.
  *
- * Their addresses have not been found yet.  Flip one in the app and watch
- * `sensor.potisedge_settings` to see which register moves; the web page lists
- * them all, so a register can be written by address in the meantime.
+ * Work mode `0x2100` on this firmware (0x1A18 = 1049): 0 self-consumption,
+ * 1 feed-in priority, 3 back-up.  Time-based Control is the separate switch
+ * `0x214C`; Capacity Mode `0x2124` selects SOC(%) or Voltage(V) as the
+ * stopping condition of a slot.
  */
 export const WORK_MODE_OPTIONS = [
   'Self-consumption mode',
   'Feed-in priority mode',
   'Back-up mode',
 ];
+export const WORK_MODE_VALUES = [0, 1, 3];
+
+SETTINGS['hybrid_work_mode'] = {
+  address: 0x2100,
+  name: 'Work mode',
+  options: WORK_MODE_OPTIONS,
+  optionValues: WORK_MODE_VALUES,
+  min: 0,
+  max: 3,
+  step: 1,
+  note: 'Self-consumption mode, Feed-in priority mode or Back-up mode',
+};
+SETTINGS['time_based_control'] = {
+  address: 0x214c,
+  name: 'Time-based Control',
+  switch: true,
+  icon: 'mdi:calendar-clock',
+  min: 0,
+  max: 1,
+  step: 1,
+  note: 'Whether the time-based control slots are active',
+};
+SETTINGS['capacity_mode'] = {
+  address: 0x2124,
+  name: 'Capacity Mode',
+  options: ['SOC(%)', 'Voltage(V)'],
+  min: 0,
+  max: 1,
+  step: 1,
+  note: 'Whether a slot stops at its end SOC (%) or its end battery voltage (V)',
+};
+SETTINGS['charge_by_grid_end_soc'] = {
+  address: 0x2117,
+  name: 'Charge by grid to',
+  unit: '%',
+  min: 0,
+  max: 100,
+  step: 1,
+  note: 'The SOC a grid charge stops at when Capacity Mode is SOC(%)',
+};
+SETTINGS['charge_by_grid_end_voltage'] = {
+  address: 0x2148,
+  name: 'Charge by grid end battery voltage',
+  unit: 'V',
+  scale: 0.1,
+  min: 0,
+  max: 60,
+  step: 0.1,
+  note: 'The battery voltage a grid charge stops at when Capacity Mode is Voltage(V)',
+};
 
 /** The whole of the dongle's settings block, which is where the mode is. */
 export const SETTINGS_BLOCK = {
@@ -425,13 +548,15 @@ export const WRITABLE_BLOCKS: Array<{base: number; count: number}> = [
   // power low word, end SOC, end battery voltage (0x2168-0x217F), and the
   // unlabelled 0x2180 after them
   {base: 0x2168, count: 0x19},
-  // the twelve times of the time-based control, in pairs.  The registers
-  // between them - which are not known - are left out on purpose.
-  ...SLOT_TIMES.map((slot) => ({base: slot.start, count: 2})),
-  // Charge time 1's frequency (0 = Once, 1 = Everyday)
-  {base: 0x2101, count: 1},
-  // the switches that have been found in the inverter's own block
-  {base: 0x2115, count: 1},
+  // the work mode block: work mode (0x2100), the three frequencies, the
+  // twelve times, Charge by Grid (0x2115) and its end SOC (0x2117)
+  {base: 0x2100, count: 0x18},
+  // Capacity Mode (SOC or battery voltage)
+  {base: 0x2124, count: 1},
+  // charge-by-grid end battery voltage (0.1 V)
+  {base: 0x2148, count: 1},
+  // Time-based Control switch
+  {base: 0x214c, count: 1},
 ];
 
 /**
@@ -475,14 +600,15 @@ export function isWritable(address: number): boolean {
 export function settingFields(): Field[] {
   const fields: Field[] = [];
   for (const [name, setting] of Object.entries(SETTINGS)) {
+    const scale = setting.scale ?? 1;
     fields.push({
       name: `setting_${name}`,
       address: setting.address,
       kind: 'u16',
-      scale: 1,
+      scale,
       unit: setting.unit,
       stateClass: 'measurement',
-      plausible: [0, 65535],
+      plausible: [0, 65535 * scale],
       description: `${setting.name}${setting.note ? ` - ${setting.note}` : ''}`,
     });
   }

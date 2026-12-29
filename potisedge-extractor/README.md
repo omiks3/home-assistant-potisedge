@@ -28,6 +28,7 @@ to the inverter's own communication dongle over Modbus TCP.
 | `sensor.potisedge_grid_power` | W | `0x2F09` | **Export positive**. Read straight from the grid meter in the `0x2F00` table - a direct measurement, not a balance |
 | `sensor.potisedge_grid_import_power` | W | `0x2F09` | The opposite sign - import positive, which is the convention the vendor app's Grid page uses (and the one the grid meter itself uses) |
 | `sensor.potisedge_grid_voltage` | V | `0x131A` | The grid connection's voltage |
+| `sensor.potisedge_grid_meter_current` | A | `0x131D` | The meter's measured grid L1 current (32-bit signed, 0.01 A). The vendor app's Grid current is derived from power / voltage, so it may differ |
 | `sensor.potisedge_grid_frequency` | Hz | `0x1005` | |
 | `sensor.potisedge_grid_daily_feeder_energy` | kWh | from `0x1309` | Energy fed OUT to the grid today |
 | `sensor.potisedge_grid_total_feeder_energy` | kWh | `0x1309` | Total energy fed OUT to the grid |
@@ -117,6 +118,7 @@ lose the count since the last full charge.
 | Entity | Unit | Register |
 |---|---|---|
 | `sensor.potisedge_inverter_temperature` | °C | `0x101C` |
+| `sensor.potisedge_running_hours` | h | `0x1024` |
 | `sensor.potisedge_dc_bus_voltage` | V | `0x1050` |
 | `sensor.potisedge_inverter_voltage` | V | `0x1001` |
 | `sensor.potisedge_inverter_current` | A | `0x1002` |
@@ -271,34 +273,48 @@ cannot change something else on the inverter.
 ### From Home Assistant
 
 The settings that can be changed are published as entities Home Assistant can
-write to - a **number** for the powers and the SOC limits, a **select** for the
-frequency, and a **text** box for the times, which are shown as `HH:MM`:
+write to - a **number** for the powers, SOC and voltage limits, a **select**
+for the work mode, capacity mode and frequencies, a **switch** for the
+switches, and a **text** box for the times, which are shown as `HH:MM`:
 
-| Entity | Setting |
-|---|---|
-| `number.potisedge_setting_charge_1_power` | the power slot 1 charges with |
-| `number.potisedge_setting_discharge_1_power` | the power slot 1 discharges with |
-| `number.potisedge_setting_charge_1_end_soc` | the SOC slot 1 stops charging at |
-| `number.potisedge_setting_discharge_1_end_soc` | the SOC slot 1 stops discharging at |
-| `select.potisedge_setting_charge_1_frequency` | how often Charge time 1 repeats: `Once` or `Everyday` (`0x2101`: 0/1) |
-| `text.potisedge_setting_charge_1_start_time` | the time charge slot 1 starts |
-| `text.potisedge_setting_charge_1_end_time` | the time charge slot 1 ends |
-| `text.potisedge_setting_discharge_1_start_time` | the time discharge slot 1 starts |
-| `text.potisedge_setting_discharge_1_end_time` | the time discharge slot 1 ends |
+| Entity | Register | Setting |
+|---|---|---|
+| `select.potisedge_setting_hybrid_work_mode` | `0x2100` | Work mode: `Self-consumption mode`, `Feed-in priority mode` (1) or `Back-up mode` (3) |
+| `switch.potisedge_setting_time_based_control` | `0x214C` | Time-based Control switch (1 = on) |
+| `select.potisedge_setting_capacity_mode` | `0x2124` | `SOC(%)` (0) or `Voltage(V)` (1): what a slot stops at |
+| `switch.potisedge_setting_charge_by_grid` | `0x2115` | Charge by Grid switch (1 = on) |
+| `number.potisedge_setting_charge_by_grid_end_soc` | `0x2117` | Charge by grid to (%) when Capacity Mode is SOC |
+| `number.potisedge_setting_charge_by_grid_end_voltage` | `0x2148` | Charge-by-grid end battery voltage (V; register in 0.1 V) when Capacity Mode is Voltage |
+| `number.potisedge_setting_charge_1_power` | `0x2169` | the power slot 1 charges with |
+| `number.potisedge_setting_discharge_1_power` | `0x216D` | the power slot 1 discharges with |
+| `number.potisedge_setting_charge_1_end_soc` | `0x216A` | the SOC slot 1 stops charging at |
+| `number.potisedge_setting_charge_1_end_voltage` | `0x216B` | the battery voltage slot 1 stops charging at (V; register in 0.1 V) |
+| `number.potisedge_setting_discharge_1_end_soc` | `0x216E` | the SOC slot 1 stops discharging at |
+| `number.potisedge_setting_discharge_1_end_voltage` | `0x216F` | the battery voltage slot 1 stops discharging at (V; register in 0.1 V) |
+| `select.potisedge_setting_charge_1_frequency` | `0x2101` | how often Charge time 1 repeats: `Once` or `Everyday` |
+| `select.potisedge_setting_charge_2_frequency` | `0x2106` | the same for time pair 2 |
+| `select.potisedge_setting_charge_3_frequency` | `0x210B` | the same for time pair 3 |
+| `text.potisedge_setting_charge_1_start_time` | `0x2102` | the time charge slot 1 starts |
+| `text.potisedge_setting_charge_1_end_time` | `0x2103` | the time charge slot 1 ends |
+| `text.potisedge_setting_discharge_1_start_time` | `0x2104` | the time discharge slot 1 starts |
+| `text.potisedge_setting_discharge_1_end_time` | `0x2105` | the time discharge slot 1 ends |
 
-and the same for slots 2 and 3 - twelve times in all. The charge slot 1
-frequency was identified on 23-12: changing Charge time 1 from Once to Everyday
-in the app moved `0x2101` from 0 to 1. They can be set from the
-Home Assistant interface, or by an automation - which is what the wholesale
-market needs: switch the inverter between charging from the grid and feeding it
-when the price says so.
+and the same power / end SOC / end voltage / start and end times for slots 2
+and 3 (`0x2170`–`0x217F` and `0x2107`–`0x210F`). The Work mode, switches,
+Capacity Mode and end-voltage registers were decoded from the CloudInverter
+portal's own Remote Setting form on 29-12; the charge slot 1 frequency was
+identified on 23-12 (changing Charge time 1 from Once to Everyday in the app
+moved `0x2101` from 0 to 1). They can be set from the Home Assistant
+interface, or by an automation - which is what the wholesale market needs:
+switch the inverter between charging from the grid and feeding it when the
+price says so.
 
 A time is written as `HH:MM` and packed into the register the way the inverter
 keeps it: the hour in the high byte and the minute in the low one, so 10:15 is
-2575. The inverter keeps the times in its own registers at `0x2102`-`0x210F`,
-five register groups of four: a register that is not known and then the four
-times of the slot - the charge slot's start and end, and the discharge slot's
-start and end.
+2575. The inverter keeps each time pair in the `0x2100` block with its
+frequency register first: `0x2101` then the four times `0x2102`–`0x2105`,
+`0x2106` then `0x2107`–`0x210A`, and `0x210B` then `0x210C`–`0x210F` (charge
+start, charge end, discharge start, discharge end).
 
 **A window that is set to *Once* fires and then the times are gone again.**
 That is the inverter's own behaviour, and it is why a schedule that has been
